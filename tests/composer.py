@@ -1,5 +1,6 @@
 """Offline integration test for the bundled skin. No account, native profile or clipboard."""
 from pathlib import Path
+import re
 import argparse
 import subprocess
 from playwright.sync_api import sync_playwright, expect
@@ -169,16 +170,22 @@ def exercise(browser, width):
     assert js("""skin().deliver({thread:{input:100,cached:99,tps:36.5,context:811,window:1000},rounds:{rows:[{at:12}]},complete:true},skin().state().revision)""")
     expect(get('.desk-limits')).to_contain_text('Codex')
     expect(get('.quota-val')).to_have_text('49%')
-    expect(get('.meter .part strong')).to_have_text(['1 轮','1 条','2 图'])
+    expect(get('.meter .part strong')).to_have_count(3)
+    expect(get('.meter>button')).to_have_attribute('aria-label',re.compile('待发图片 2 张'))
     assert '36.5' not in get('.meter').text_content() and '81.1%' not in get('.meter').text_content()
     for q in ['.meter','.desk-limits','.appearance','.type-button','.lumi-fig-all','.source-badge']:
         inside(q)
     shot('chat')
     click('.meter>button')
-    expect(get('.chat-note')).to_contain_text('ChatGPT 未提供')
+    expect(get('.chat-note')).to_contain_text('由服务端决定')
+    expect(get('.chat-mounted strong')).to_have_text(['1','1','2'])
+    popup=get('.popup').bounding_box()
+    trigger=get('.meter>button').bounding_box()
+    assert popup['y']+popup['height']<=trigger['y']+1 or popup['y']>=trigger['y']+trigger['height']-1
     expect(get('[data-id=rounds]')).to_have_count(0)
     shot('counts')
-    page.keyboard.press('Escape')
+    click('.meter>button')
+    expect(get('.popup')).to_be_hidden()
     click('.desk-limits')
     expect(get('.cycle')).to_contain_text('49%')
     page.keyboard.press('Escape')
@@ -190,7 +197,7 @@ def exercise(browser, width):
     click('[data-control=figures]')
     expect(get('[data-lumi-figure]')).to_have_count(0)
     expect(get('lumi-figure-list')).to_have_count(0)
-    expect(get('.meter .part strong').last).to_have_text('2 图')
+    expect(get('.meter>button')).to_have_attribute('aria-label',re.compile('待发图片 2 张'))
     click('[data-control=figures]')
     expect(get('[data-lumi-figure]')).to_have_count(2)
     page.keyboard.press('Escape')
@@ -243,7 +250,7 @@ def exercise(browser, width):
     get('.remove').first.click()
     expect(get('[data-lumi-figure]')).to_have_count(1)
     expect(get('.desk-notice')).to_contain_text('核对')
-    expect(get('.meter .part strong').last).to_have_text('1 图')
+    expect(get('.meter>button')).to_have_attribute('aria-label',re.compile('待发图片 1 张'))
     assert js("submitted===0&&pasted===1")
     js("""()=>{refs.root.querySelector('[data-above-composer-conversation-id]').dataset.aboveComposerConversationId='next'
        refs.body.dataset.chatgptSelectionConversationId='next'}""")
@@ -313,7 +320,8 @@ def exercise(browser, width):
        refs.root.dataset.composerPlacement='home'}""")
     expect(get('lumi-meter[data-chat]')).to_have_count(1)
     expect(get('.source-badge')).to_have_text('ChatGPT')
-    expect(get('.meter .part strong')).to_have_text(['0 轮','0 条','2 图'])
+    expect(get('.meter>button')).to_have_attribute('aria-label',re.compile('待发图片 2 张'))
+    expect(get('.meter .part strong')).to_have_text(['待下轮','≈0','待测速'])
     get('lumi-grip').press('ArrowUp')
     assert js('skin().state().prefs.height>=40')
     get('lumi-grip').press('Home')

@@ -126,7 +126,6 @@
  .effects.feature-set {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container(max-width:557px){
- :host([data-chat]) .meter .part:nth-child(2){display:none}
  :host([data-chat]) .meter .source-badge svg {display:none}
  :host([data-chat]) .meter .desk-limits>svg{display:none}
  .meter .part {padding-inline:4px;gap:3px}
@@ -137,7 +136,6 @@
 }
 @container(max-width:454px){
  :host([data-chat]) .meter {flex-wrap:wrap;gap:4px}
- :host([data-chat]) .meter .part:nth-child(3){display:none}
  :host([data-chat]) .meter .source-badge,.quota-source{font-size:10.5px}
  :host([data-chat]) .seg.tabs {width:147px}
  .chat-count{padding:9px 7px}.chat-count span{font-size:11px}
@@ -162,4 +160,76 @@
 @media (forced-colors:active){
  .desk-tools,.desk-face,.source-badge,.desk-live>* {background:Canvas;color:CanvasText;border:1px solid CanvasText}
  .desk-section[aria-pressed=true],.task-kind[aria-pressed=true] {outline:1px solid Highlight}
+}
+
+/* Keep all three estimates on screen. A short second row is preferable
+   to silently dropping the context or the current generation speed. */
+:host([data-dot]) .source-badge {color:#b4d9ff}
+:host([data-dot]) .meter .part svg,:host([data-dot]) .chat-stat svg {color:#9ac9ff}
+:host([data-dot]) .source-badge svg {background:#90c8ff1a;box-shadow:inset 0 0 0 1px #91c8ff30}
+:host([data-chat]) .meter {flex-wrap:wrap;row-gap:6px}
+:host([data-chat]) .meter .part[data-live] strong {color:#90efd8}
+:host([data-chat]) .meter .part[data-live] svg {color:#90efd8}
+:host([data-chat]) .meter .part strong {font-variant-numeric:tabular-nums}
+.chat-prefs,.chat-target,.chat-stat>span {display:flex;align-items:center;gap:8px}
+.chat-prefs,.chat-target {justify-content:space-between}
+.chat-prefs {margin:0 1px 13px}
+.chat-intro {display:grid;gap:2px}
+.chat-intro strong {font-size:14px;font-weight:600}
+.chat-intro small,.chat-stat small,.chat-origin {font-size:11.5px;color:#aab9cc}
+.chat-switch {padding:5px 10px;border-radius:16px;font-weight:550;font-size:12px;background:#e3f1ff0d;box-shadow:var(--frame)}
+.chat-switch::before {content:"";width:6px;height:6px;border-radius:8px;background:#8291a4}
+.chat-switch[aria-checked=true] {color:#bbf4e2}
+.chat-switch[aria-checked=true]::before {background:#78e4c4;box-shadow:0 0 7px #65fdcc40}
+.chat-stat {display:grid;grid-template-rows:auto 1fr auto;gap:4px;padding:13px 14px 12px;border-radius:15px;
+  background:linear-gradient(158deg,#abc6e915,#9bcaff05);box-shadow:inset 0 1px 0 #ffffff14,inset 0 0 0 1px #e0f0ff13}
+.chat-stat>span {color:#c8d9e9;font-size:12px;gap:5px}
+.chat-stat>span svg {width:14px;height:14px;color:#99e1d4}
+.chat-stat strong {align-self:center;font-size:21px;line-height:1.35;font-weight:600;color:#f3f8ff}
+.chat-target {margin:12px 1px 0;font-size:12.5px;color:#d6e3f2}
+.chat-budget {font:inherit;color:#dfedff;background:#141d2b;outline-offset:2px;
+  border:1px solid #c9dcff32;border-radius:10px;padding:4px 6px;cursor:pointer}
+.chat-mounted {margin-top:14px;border-top:1px solid var(--edge);padding-top:10px}
+.chat-mounted .chat-count {background:none;box-shadow:none;flex-direction:row;gap:7px;align-items:center;padding:2px}
+.chat-mounted .chat-count strong {font-size:14px}
+.chat-origin {margin:9px 1px 0}
+.chat-guide {margin-top:7px;color:#cce2f8;font-size:12px}
+.chat-guide summary {cursor:pointer;width:fit-content;padding:2px 1px}
+.chat-guide summary:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.chat-guide .chat-note {margin-top:4px}
+.popup[data-short] .card:has(.chat-prefs) {padding-block:10px}
+.popup[data-short] .slot:has(.chat-prefs) {padding-top:7px}
+.popup[data-short] .chat-prefs {margin-bottom:6px}
+.popup[data-short] .chat-stat {padding-block:6px;gap:1px}
+.popup[data-short] .chat-stat strong {font-size:16px}
+.popup[data-short] :is(.chat-target,.chat-mounted,.chat-guide,.chat-origin) {margin-top:5px}
+.popup[data-short] .chat-mounted {padding-top:4px}
+:host([data-dot]) .desk-live {position:relative;bottom:auto;display:flex;justify-content:center;gap:6px}
+:host([data-dot]) .desk-live:has(>:not([hidden])) {margin-bottom:6px}
+@container(max-width:590px){
+ :host([data-chat]) .meter {column-gap:6px;row-gap:5px}
+ :host([data-chat]) .meter > button {flex-basis:100%;order:-1;justify-content:center}
+ :host([data-chat]) .meter .part {display:flex;padding-inline:8px}
+ :host([data-chat]) .meter .label {display:inline}
+ :host([data-chat]) .meter .source-badge {margin-inline-end:4px}
+ .chat-stat{padding:10px}.chat-stat strong{font-size:17px}
+}
+@container(max-width:450px){
+ .chat-stat span{font-size:11px}
+ .chat-stat span svg{display:none}
+ .chat-stat small{font-size:10px}
+ .chat-stat strong{font-size:15px;overflow-wrap:anywhere}
+ .chat-stat{padding:9px 6px}
+ .chat-mounted .chat-count{flex-direction:column;align-items:start;gap:1px}
+ .chat-counts{gap:5px}
+ .chat-note{gap:6px;margin-top:10px}
+ :host([data-chat]) .meter .part {padding-inline:5px}
+ :host([data-chat]) .meter .source-badge {font-size:11.5px}
+}
+@container(max-width:302px){
+ :host([data-chat]) .meter .label {display:none}
+ :host([data-chat]) .meter .part {padding-inline:4px}
+ :host([data-chat]) .meter .part strong {font-size:10.5px}
+ .chat-stat strong{font-size:13px}
+ .chat-count span,.chat-stat span{font-size:10px}
 }

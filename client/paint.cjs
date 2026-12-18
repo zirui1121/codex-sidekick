@@ -133,6 +133,9 @@ class WindowSkin{
        if(!status)return
      }
      this.status=status;this.failures=0;this.front=!!status.front;this.visible=!!status.visible
+     // Transfer the public reference vocabulary once, and only on demand.
+     // The isolated view sends no counts, text or conversation key back.
+     if(status.visible&&status.needsVocabulary===true)await this.evaluate(skin.vocabulary())
      if(status.options!==this.version){
        const next=skin.options(status.prefs)
        if(this.parent.setOptions(this.previous,next)){

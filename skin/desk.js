@@ -55,7 +55,7 @@ function makeDeskState(api){
    },
    toggle(b){
      const old=book.get(identity(b))
-     if(set(old||b,!!old))api.notice(old?'已移除书签':chat()?'已加到本窗口的 ChatGPT 书签':'已加书签，可在书签列表中命名',2300)
+     if(set(old||b,!!old))api.notice(old?'已移除书签':chat()?(api.dot?'已加入 Dot 书签':'已加到本窗口的 ChatGPT 书签'):'已加书签，可在书签列表中命名',2300)
    },
    remove(b){set(b,true)},rename(b,label){set({...b,label},false)},
    tasks(rows){items=rows;generation++;api.updated('tasks')},
@@ -91,7 +91,8 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
  down.append(node('span','','下方有更新'));down.hidden=true
  notice.setAttribute('role','status');notice.setAttribute('aria-live','polite')
  notice.setAttribute('aria-atomic','true');notice.hidden=true
- live.append(notice,down);shadow.append(live)
+ live.append(notice,down)
+ if(api.dot)shadow.prepend(live);else shadow.append(live)
  panel.setAttribute('popover','auto');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','流光对话工具')
  panel.append(face);face.append(bar,body,tail);shadow.append(panel)
  const tabs=new Map(),triggers=new Map()
@@ -220,7 +221,7 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
      const remove=button('移除「'+name+'」','close',()=>data.remove(b))
      row.append(go,edit,remove);body.append(row)
    }
-   tail.append(node('span','',all.length+' 枚书签 · '+(api.chat?'ChatGPT 书签仅留在本窗口，重载后清空':'仅保存定位和自己填写的名称')))
+   tail.append(node('span','',all.length+' 枚书签 · '+(api.chat?(api.dot?'Dot':'ChatGPT')+' 书签仅留在本窗口，重载后清空':'仅保存定位和自己填写的名称')))
  }
  function renderTasks(){
    const all=data.work

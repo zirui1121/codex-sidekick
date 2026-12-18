@@ -4,14 +4,16 @@ const clipMath='.katex,.katex-error,math'
 // Work conversations use the same native form as ChatGPT, but intentionally
 // omit data-chatgpt-composer. Restrict its fallback to actual composer forms.
 const codexComposer='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home])'
+const dotComposer='[data-codex-composer-root][data-dot-composer]'
 const chatComposer=':is([data-chatgpt-composer],form[data-thread-find-composer=true]:is([data-composer-placement=thread],[data-composer-placement=home])):not([data-codex-composer-root])'
-const composerRoot=codexComposer+','+chatComposer
+const composerRoot=codexComposer+','+chatComposer+','+dotComposer
 const chatEditor=':is(.ProseMirror[contenteditable]:not([contenteditable=false]),textarea:not([disabled],[readonly]))'
 const clipEditor=codexComposer+' .ProseMirror[data-codex-composer=true][contenteditable=true],'+
-  codexComposer+' [data-composer-body] .ProseMirror[contenteditable]:not([contenteditable=false]),'+chatComposer+' '+chatEditor
+  codexComposer+' [data-composer-body] .ProseMirror[contenteditable]:not([contenteditable=false]),'+chatComposer+' '+chatEditor+','+dotComposer+' '+chatEditor
 function isChatEditor(editor,side){
  const root=editor.closest('[data-codex-composer-root]')
  if(!root)return !!editor.closest(chatComposer)
+ if(root.matches(dotComposer))return true
  // ChatGPT Work can reuse the Codex editor on its new-chat screen. A
  // transcript's own source wins over a menu that was just switched.
  const home=root.dataset.composerPlacement==='home'
@@ -30,6 +32,7 @@ function nativeEditors(scope){
  return [...scope.querySelectorAll(clipEditor)].filter(e=>{
    if(e.closest(clipInactive+',lumi-figure-tools,dialog,[role=search]')||!e.getClientRects().length||e.offsetWidth<=1)return false
    const r=e.closest(composerRoot)
+   if(r?.matches(dotComposer)&&e.closest('.reply-chain-composer,.reply-chain-panel,[data-floating],.reply-chain-focus-panel'))return false
    if(!r||r.matches(chatComposer)&&e.closest('[data-codex-composer-root]'))return false
    if(r.querySelector('[data-composer-body]')&&!e.closest('[data-composer-body]'))return false
    if(!r.matches('[data-chatgpt-composer]')&&!e.closest('[data-composer-body]')&&r.matches(chatComposer))return false
@@ -46,6 +49,7 @@ function clipRoute(shell,side,full=false,anchor=null){
  const options=[]
  for(const editor of visible){
    const root=editor.closest(composerRoot)
+   if(root.matches(dotComposer))continue
    const scope=root.closest('.thread-scroll-container,[data-app-action-timeline-scroll],[data-app-shell-active-page=true],main')||shell
    const pane=root.closest('[data-app-shell-active-page=true],[data-app-shell-main-pane],main')||scope
    if(anchor&&!scope.contains(anchor)&&!(visible.length===1&&pane.contains(anchor)))continue

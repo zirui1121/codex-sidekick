@@ -8,7 +8,8 @@ function makeReading(onChange){
  const valid=k=>typeof k==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(k)
  const clamp=n=>Number.isFinite(n)?Math.min(160,Math.max(80,Math.round(n/5)*5)):100
  const chat=()=>id.startsWith('chat:')
- const root=()=>chat()?
+ const dot=()=>/^chat:\d+:dot:/.test(id)
+ const root=()=>dot()?'[data-lumi-dot-scroll] .message-row:not(.self) .message-text':chat()?
    '[data-lumi-chat-pane] :is([data-chatgpt-assistant-response],[data-message-author-role=assistant],[data-chatgpt-conversation-turn]) [data-markdown-text-style=assistant-message]':
    '.thread-scroll-container :is([data-response-update-thread="'+id+'"],[data-response-update-thread="local:'+id+'"]) [data-markdown-text-style="assistant-message"]'
  function mount(){
@@ -52,7 +53,9 @@ function makeReading(onChange){
         --markdown-line-height:calc(var(--markdown-font-size)*1.625)!important;
         --markdown-space:calc(var(--markdown-font-size)/4)!important;
        }
-       ${chat()?`html[data-lumi] [data-lumi-chat-pane] :is([data-chatgpt-assistant-response],[data-message-author-role=assistant]) .markdown:not([data-markdown-text-style]):not([data-markdown-text-style] *) {
+       ${dot()?`html[data-lumi] ${root()} {
+          font-size:calc(var(--codex-chat-font-size,15px) * ${size/100})!important;line-height:1.6!important
+       }`:chat()?`html[data-lumi] [data-lumi-chat-pane] :is([data-chatgpt-assistant-response],[data-message-author-role=assistant]) .markdown:not([data-markdown-text-style]):not([data-markdown-text-style] *) {
           font-size:${size/100}em!important;line-height:1.625!important
        }`:''}
      }`)

@@ -27,13 +27,14 @@ function options(p){
    follow:p?.follow!==false,autoEco:p?.autoEco!==false,quota:p?.quota!==false,
    paste:p?.paste!==false,pins:p?.pins!==false,unified:p?.unified!==false,
    questions:p?.questions!==false,transfer:p?.transfer!==false,formulas:p?.formulas!==false,
-   reference:p?.reference!==false,figures:p?.figures!==false,compare:p?.compare!==false,rounds:p?.rounds!==false}
+   reference:p?.reference!==false,figures:p?.figures!==false,compare:p?.compare!==false,rounds:p?.rounds!==false,
+   estimates:p?.estimates!==false,chatBudget:[8,16,32,64,128,200,256,400,512,1000].includes(p?.chatBudget)?p.chatBudget:0}
 }
 // A secondary window can have a previous preference snapshot during a drag.
 // Merge only edits made in that window, never the rest of its stale copy.
 function mergeOptions(saved,before,after){
  const x=options(saved),a=options(before),b=options(after)
- for(const k of ['period','height','compact','smooth','eco','spectrum','scene','interactive','dimLong','respond','follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas','reference','figures','compare','rounds']){
+ for(const k of ['period','height','compact','smooth','eco','spectrum','scene','interactive','dimLong','respond','follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas','reference','figures','compare','rounds','estimates','chatBudget']){
    if(b[k]!==a[k])x[k]=b[k]
  }
  for(const {id} of scenes)for(const k of ['brightness','highlights','flow']){

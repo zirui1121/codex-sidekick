@@ -196,6 +196,7 @@ class Session {
     additions+=['client/books.cjs','client/limits.cjs','skin/stream.js','skin/sidebar.js','skin/desk.js','skin/desk.css','skin/conversation.css']
     additions+=['skin/'+item for item in ('extract.js','clippings.js','clippings.css','notation.js','katex.min.js')]
     additions+=['client/turns.cjs','skin/reference.js','skin/compare.js','skin/figures.js','skin/figures.css','skin/rounds.js','skin/rounds.css']
+    additions+=['skin/'+item for item in ('dot.js','dot.css','chat.js','tokens.js','vocab.cjs')]
     prior=os.environ.get('LUMI_TEST_PRIOR_STATS')
     if prior:
         import hashlib

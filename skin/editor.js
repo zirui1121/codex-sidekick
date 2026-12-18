@@ -22,11 +22,21 @@ function bindEditor(root,editor,body,frame,api){
   nativeCaret()
   function bounds(){
     const area=root.closest('[data-app-shell-main-pane],[role=main]')?.clientHeight||innerHeight
+    if(api.dot&&api.chatPane?.isConnected){
+      const footer=(root.closest('.conversation-footer')||root.closest('.composer-wrap')||root).getBoundingClientRect()
+      const pane=api.chatPane.getBoundingClientRect()
+      const scale=frame.getBoundingClientRect().height/Math.max(1,frame.offsetHeight)||1
+      const available=(Math.min(innerHeight,footer.bottom)-Math.max(0,pane.top))/scale
+      const controls=Math.max(0,footer.height/scale-frame.offsetHeight)
+      const reading=Math.min(180,Math.max(128,available*.24))
+      return Math.max(40,Math.floor(Math.min(540,area*.59,available-controls-reading)))
+    }
     const reserve=root.getAttribute('data-composer-placement')==='home'?260:156
     return Math.max(58,Math.round(Math.min(540,area*.59,area-reserve)))
   }
   function setHeight(px,save){
     const max=bounds(),v=px?Math.max(40,Math.min(max,Math.round(px))):0
+    if(api.dot)root.style.setProperty('--lumi-dot-cap',max+'px')
     if(save)api.save({height:v})
     if(v){
       root.style.setProperty('--lumi-height',v+'px')
@@ -164,6 +174,14 @@ function bindEditor(root,editor,body,frame,api){
   for(const el of [editor,frame,frame.parentElement,body])listen(el,'scroll',queue,{passive:true})
   const observer=new ResizeObserver(queue)
   for(const el of [editor,frame,body])observer.observe(el)
+  let adapt=0
+  const room=api.dot&&new ResizeObserver(()=>{
+    if(!moving&&!adapt)adapt=requestAnimationFrame(()=>{
+      adapt=0
+      if(!moving&&root.isConnected&&!signal.aborted)setHeight(api.prefs.height,false)
+    })
+  })
+  if(room)for(const el of [root.closest('.conversation-footer')||root,api.chatPane,frame])room.observe(el)
   for(const q of [hc,motion])listen(q,'change',queue)
   setHeight(api.prefs.height,false)
   return {
@@ -171,6 +189,7 @@ function bindEditor(root,editor,body,frame,api){
     sync(){if(!moving)setHeight(api.prefs.height,false);queue()},
     destroy(){
       listeners.abort();observer.disconnect();nativeCaret()
+      if(room){room.disconnect();cancelAnimationFrame(adapt);root.style.removeProperty('--lumi-dot-cap')}
       cancelAnimationFrame(raf);cancelAnimationFrame(drag)
       root.removeAttribute('data-lumi-resized');root.style.removeProperty('--lumi-height')
       caret.remove();grip.remove()

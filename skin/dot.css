@@ -1,0 +1,93 @@
+/* Dot's translucent header sits above the messages, outside its scrolling
+   list. Reserve the same inset as native layout even after scrolling. */
+@media (forced-colors:none) {
+ html[data-lumi] [data-lumi-dot-scroll] .message-text ::highlight(lumi-dot-marker),
+ html[data-lumi] [data-lumi-dot-scroll] .message-text::highlight(lumi-dot-marker) {color:transparent;text-shadow:none}
+ html[data-lumi] [data-lumi-dot-scroll] .message-text ::highlight(lumi-dot-emphasis),
+ html[data-lumi] [data-lumi-dot-scroll] .message-text::highlight(lumi-dot-emphasis) {text-shadow:0.3px 0 currentColor;color:#285790}
+ html[data-lumi][data-theme=dark] [data-lumi-dot-scroll] .message-text ::highlight(lumi-dot-emphasis),
+ html[data-lumi][data-theme=dark] [data-lumi-dot-scroll] .message-text::highlight(lumi-dot-emphasis) {color:#b8ddff}
+}
+@scope (html[data-lumi]) {
+  [data-lumi-dot] .conversation-viewport > [data-lumi-dot-scroll] {
+    top:var(--messaging-header-inset,0px)!important;
+    padding-top:0!important;
+  }
+  [data-lumi-dot-scroll] {
+    --lumi-dot-cover:0px;
+    --lumi-dot-gap:0px;
+    --limit:calc(100% - var(--lumi-dot-cover));
+    scroll-padding-block:12px calc(var(--lumi-dot-cover) + 12px);
+    mask-image:linear-gradient(to bottom, transparent, #000 13px,
+        #000 max(16px,calc(var(--limit) - 12px)),transparent var(--limit))!important;
+    clip-path:inset(0 0 var(--lumi-dot-cover) 0);
+  }
+  [data-lumi-dot-scroll]::after {content:"";display:block;pointer-events:none;height:var(--lumi-dot-gap);flex:none}
+  [data-lumi-dot-input] {min-width:0;isolation:isolate}
+  [data-lumi-dot-input] > lumi-meter {position:relative;z-index:3;display:block;width:100%;margin:0 auto 8px!important;pointer-events:auto}
+  [data-lumi-dot-input] [data-composer-body] {min-width:0;position:relative}
+  [data-lumi-dot-input] [data-composer-body]:not([data-composer-expanded]) {
+    padding-block-start:max(var(--spacing,4px),9px)!important;
+    padding-block-end:max(var(--spacing,4px),6px)!important;
+  }
+  [data-lumi-dot-input] [data-composer-input-layout]{min-width:0;max-width:100%}
+  [data-lumi-dot-input]:not([data-lumi-resized]) [data-composer-body]:not([data-composer-expanded]) [data-composer-input-layout] {
+    max-height:min(var(--frame-height-limit,100vh),var(--lumi-dot-cap,46vh))!important;overflow-y:auto;
+  }
+  [data-lumi-dot-input] [data-composer-input][data-composer-layout=multiline] {
+    padding-inline:clamp(12px,1em,18px)!important;
+  }
+  [data-lumi-dot-input] :is(textarea,.ProseMirror){overflow-wrap:anywhere}
+  [data-lumi-dot-input][data-lumi-resized] textarea{height:var(--lumi-height)!important;resize:none;overflow-y:auto}
+  [data-lumi-dot-scroll] .message-row .message-bubble-wrap {min-width:0}
+  [data-lumi-dot-scroll] .message-bubble-wrap:has(>[data-lumi-dot-pin]) {position:relative;max-width:min(89%,calc(100% - 30px))}
+  [data-lumi-dot-scroll] .message-bubble:has(.message-text):not(:has(.attachment-list,.message-inline-actions)) {
+    padding:clamp(8px,.5em,12px) clamp(13px,1em,18px)!important;
+  }
+  [data-lumi-dot-scroll] [data-lumi-dot-pin] {
+    position:absolute;inset-inline-start:calc(100% + 3px);top:5px;
+    opacity:0;pointer-events:none;transition:opacity .16s ease-out;
+  }
+  [data-lumi-dot-scroll] .message-row:hover [data-lumi-dot-pin],
+  [data-lumi-dot-scroll] [data-lumi-dot-pin]:is(:focus-visible,[aria-pressed=true]) {opacity:1;pointer-events:auto}
+  [data-lumi-dot-scroll] .message-text {overflow-wrap:anywhere}
+  [data-lumi-dot-scroll] .message-bubble :is(pre,table){max-width:100%;overflow-x:auto}
+  [data-lumi-dot-scroll] .message-row :is(.message-text,.message-markdown) {line-height:1.55}
+}
+@scope (html[data-lumi][data-theme=dark]) {
+  [data-lumi-dot-shell],[data-lumi-dot], [data-lumi-dot] :is(.messaging-root,.thread-pane,.conversation-viewport,.messages-scroll,.conversation-footer,.composer-wrap,.composer-disclaimer),
+  [data-lumi-dot-footer], [data-lumi-dot] [data-role=composer] {
+    background:transparent!important;border-bottom-color:transparent!important;
+  }
+  [data-lumi-dot] .messaging-root {
+    background-image:linear-gradient(180deg,#06102309,#040d204d 20%,#020b1d54 85%,#0309163d)!important;
+  }
+  [data-lumi-dot-scroll] .message-bubble:not(:has(.attachment-shared-conversation-card)){
+    color:#edf4ff!important;
+    background:linear-gradient(138deg,rgba(29,46,73,.90),rgba(13,27,49,.88))!important;
+    box-shadow:inset 0 1px 0 #c2daff16,inset 0 0 0 1px #abcaff19,0 4px 16px #0209151c;
+  }
+  [data-lumi-dot-scroll] .message-row.self .message-bubble {
+    background:linear-gradient(123deg,#285bafee,#2c4d96ee)!important;
+    box-shadow:inset 0 1px 0 #c9e6ff36,inset 0 0 0 1px #8ec8ff25,0 4px 14px #020d2218;
+    color:#f6faff!important;
+  }
+  [data-lumi-dot-scroll] :is(.timestamp-divider,.message-meta){color:#b8cce7!important;text-shadow:0 1px 4px #020b1d}
+  [data-lumi-dot-scroll] .message-text :not(pre)>code {background-color:#b5d2ff1a;color:inherit;overflow-wrap:anywhere}
+  [data-lumi-dot-input] [data-composer-surface-variant],
+  [data-lumi-dot-input]:not(:has([data-composer-surface-variant])) [data-composer-body] {
+    border-radius:21px!important;
+    background:linear-gradient(144deg,#192e4bdf,#0b1b35ec)!important;
+    box-shadow:var(--lumi-outline),0 6px 24px #01081945!important;
+  }
+  [data-lumi-dot-input] [data-composer-surface-variant]:focus-within {
+    box-shadow:inset 0 0 0 1px #b4d9ff93,inset 0 1px 0 #d7efff59,0 4px 24px #3688e729!important;
+  }
+  [data-lumi-dot-input] .ProseMirror [data-placeholder]::before,
+  [data-lumi-dot-input] textarea::placeholder {color:#bdcde4!important;opacity:1}
+  [data-lumi-dot-input] button:disabled {opacity:.64}
+}
+@media (forced-colors:active) {
+  html[data-lumi] [data-lumi-dot-scroll] {mask-image:none!important}
+  html[data-lumi] [data-lumi-dot-scroll] .message-bubble {border:1px solid CanvasText!important}
+}

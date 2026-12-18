@@ -1,9 +1,10 @@
 // Local token counts and official quota windows have separate controls.
 function makePanel(placement,base,api,panelCss){
- const chat=!!api.chat,home=placement==='home'&&!chat
+ const chat=!!api.chat,home=placement==='home'&&!chat,brand=api.dot?'Dot':chat?'ChatGPT':'Codex'
  const host=document.createElement(home?'lumi-home':'lumi-meter')
- host.setAttribute('aria-label',chat?'ChatGPT 对话工具':home?'本机 Codex 用量':'当前对话的本机用量')
+ host.setAttribute('aria-label',chat?brand+' 对话工具':home?'本机 Codex 用量':'当前对话的本机用量')
  host.toggleAttribute('data-chat',chat)
+ host.toggleAttribute('data-dot',!!api.dot)
  const shadow=host.attachShadow({mode:'open'})
  const theme=new CSSStyleSheet();theme.replaceSync(panelCss);shadow.adoptedStyleSheets=[theme]
  const wrap=node('div','wrap'),card=node('section','card'),head=node('div','head'),slot=node('div','slot')
@@ -32,7 +33,7 @@ function makePanel(placement,base,api,panelCss){
  }
  const firstTab=chat?'chat':'overview'
  let active=firstTab,period=api.prefs.period,snapshot=null,condensed=false,finger='',lastPlot=''
- let counts=[0,0,0],countFrame=0
+ let estimate={counts:[0,0,0]}
  function node(tag,cls,text){
    const e=document.createElement(tag)
    if(cls)e.className=cls
@@ -363,7 +364,7 @@ function makePanel(placement,base,api,panelCss){
  },'restore')
  restore.append(node('span','','还原本款'))
  const roundView=makeRoundView({node,button,slot,int,compact,share,request:()=>{paint();position()}})
- const modes=chat?[['chat','ChatGPT'],['overview','Codex 用量']]:[['overview','概览'],['model','模型'],['days','活跃']]
+ const modes=chat?[['chat',brand],['overview','Codex 用量']]:[['overview','概览'],['model','模型'],['days','活跃']]
  if(!home&&!chat)modes.push(['rounds','每轮'])
  const tabs=seg(modes,'统计内容',id=>{
    if(id==='rounds')roundView.start()
@@ -427,7 +428,6 @@ function makePanel(placement,base,api,panelCss){
  }
  const desk=makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,icon,button,toggleOnPress})
  const miniLine=node('div','mini-line')
- const brand=chat?'ChatGPT':'Codex'
  const source=node('span','source-badge',brand)
  source.prepend(originIcon(brand));source.title=brand+' 对话'
  if(!home)meter.prepend(source)
@@ -462,41 +462,110 @@ function makePanel(placement,base,api,panelCss){
     if(extra)p.append(node('em','',extra))
     return p
  }
- // Count only mounted DOM markers, never read ChatGPT text or convert local
- // Codex token records into an estimate for a different service.
- function countChat(){
-   if(!chat||countFrame)return
-   countFrame=requestAnimationFrame(()=>{
-     countFrame=0
-     const pane=api.chatPane
-     if(!pane||!host.isConnected)return
-     const count=s=>[...pane.querySelectorAll(s)].filter(n=>!n.closest(clipInactive)).length
-     const next=[count('[data-chatgpt-conversation-turn]'),count('[data-chatgpt-assistant-response]')||count('[data-message-author-role=assistant]'),
-       figureImages(base).filter(({img})=>img?.complete&&img.naturalWidth).length]
-     if(next.every((v,i)=>v===counts[i]))return
-     counts=next;meterData()
-     if(active==='chat'&&popup.matches(':popover-open'))paint()
-   })
+ // Counts and estimates never come from the local Codex usage packet.
+ const chatMeter=chat?makeChatMeter(base,api,next=>{
+   estimate=next
+   meterData();updateDetails()
+ }):null
+ function countChat(){chatMeter?.sync()}
+ function chatValues(){
+   const {context,cache,rate,live}=estimate,limit=api.prefs.chatBudget*1000
+   const have=Number.isFinite(context)
+   const qty=have?'≈'+compact(context):'—'
+   return {
+     cache:cache==null?'待下轮':'≈'+share(cache,1),
+     context:!have||!limit?qty:'≈'+share(context,limit),
+     extra:limit&&have?compact(context)+' / '+compact(limit):'',
+     speed:rate==null?(live?'测速中':'待测速'):'≈'+rate.toFixed(1)+' tok/s'
+   }
+ }
+ function updateDetails(){
+   if(!chat||active!=='chat')return
+   const toggle=slot.querySelector('.chat-switch')
+   if(!toggle)return
+   const on=api.prefs.estimates,budget=api.prefs.chatBudget
+   toggle.setAttribute('aria-checked',String(on))
+   toggle.textContent=on?'已开启':'已关闭'
+   slot.querySelector('.chat-metrics').hidden=!on
+   const sel=slot.querySelector('.chat-budget')
+   if(sel.value!==String(budget))sel.value=String(budget)
+   const values=chatValues()
+   const {shared,cache,prompt,context,rate,reference,live,counts}=estimate
+   const details=[
+      [values.cache,cache==null?'等待第二轮提问':shared===0?'前缀不足或已变化':int(shared)+' / '+int(prompt)+' Token'],
+      [values.context,budget?int(context)+' / '+compact(budget*1000):int(context)+' Token'],
+      [values.speed,rate==null?'等待连续输出':live?'本次回复 · 输出中':'最近一次连续输出']
+   ]
+   for(const [i,line] of slot.querySelectorAll('.chat-stat').entries()){
+      const [v,note]=details[i]
+      line.querySelector('strong').textContent=v
+      line.querySelector('small').textContent=note
+   }
+   slot.querySelectorAll('.chat-count strong').forEach((a,i)=>{a.textContent=int(counts[i])})
+   slot.querySelector('.chat-method').textContent=on?(reference?'o200k_base 分词':'字符粗估')+' · 仅在本窗口计算':'已关闭文字估算，仅统计本页条目'
  }
  function chatDetails(){
-   const stats=node('div','chat-counts')
-   ;['已加载轮次','已加载回复','待发图片'].forEach((label,i)=>{
-     const box=node('div','chat-count')
-     box.append(node('span','',label),node('strong','',int(counts[i])));stats.append(box)
-   })
+   const bar=node('div','chat-prefs')
+   const intro=node('div','chat-intro')
+   intro.append(node('strong','','本地估算'),node('small','chat-method'))
+   const toggle=button('本地估算',null,()=>{
+      api.save({estimates:!api.prefs.estimates})
+      updateDetails();position()
+   },'chat-switch')
+   toggle.setAttribute('role','switch');bar.append(intro,toggle)
+   const details=node('div','chat-metrics')
+   const strip=node('div','chat-counts')
+   for(const [label,ic] of [['缓存命中率参考','cache'],['上下文用量','ctx'],['输出速度','speed']]){
+     const block=node('div','chat-stat')
+     const name=node('span','',label);name.prepend(icon(ic))
+     block.append(name,node('strong'),node('small'));strip.append(block)
+   }
+   const setting=node('label','chat-target')
+   const budget=node('select','chat-budget')
+   budget.setAttribute('aria-label','上下文参考上限')
+   for(const n of [0,8,16,32,64,128,200,256,400,512,1000]){
+     const opt=node('option','',n?compact(n*1000)+' Token':'只显示用量')
+     opt.value=String(n);budget.append(opt)
+   }
+   budget.addEventListener('change',()=>{api.save({chatBudget:Number(budget.value)});updateDetails();meterData()})
+   setting.append(node('span','','上下文参考上限'),budget)
    const note=node('div','chat-note')
-   note.append(node('strong','','仅统计当前页面已加载的内容'),node('span','','向上翻阅历史消息时，轮次和回复数可能变化。待发图片只计算已显示的预览。'),
-     node('span','','ChatGPT 未提供缓存命中率、上下文占比、Token/s 和剩余额度。标有 Codex 的用量、额度和任务来自本机 Codex。'))
-   slot.append(stats,note)
+   note.append(node('span','','缓存按相邻两轮输入开头可复用的文本比例估算，参考门槛为 1,024 Token。实际是否命中由服务端决定。'),
+    node('span','','上下文只统计已加载的对话文字，不含草稿、图片和隐藏指令。百分比以自选上限为准。'),
+    node('span','','速度按回复连续显示的文字增量计时。历史消息和一次显示完整的短回复无法测速。'))
+   const guide=node('details','chat-guide')
+   guide.open=host.getBoundingClientRect().top>=489
+   guide.append(node('summary','','估算说明'),note)
+   guide.addEventListener('toggle',()=>{if(guide.isConnected)position()})
+   details.append(strip,setting,guide)
+   const stats=node('div','chat-counts chat-mounted')
+   ;['已加载轮次','已加载回复','待发图片'].forEach(label=>{
+     const box=node('div','chat-count')
+     box.append(node('span','',label),node('strong'));stats.append(box)
+   })
+   slot.append(bar,details,stats,node('div','chat-origin','标有 Codex 的用量、额度和任务均来自本机 Codex。'))
+   updateDetails()
  }
  function meterData(){
    if(chat){
-     metric.replaceChildren(
-       part('session','本页',int(counts[0])+' 轮','当前已加载的对话轮次'),
-       part('message','回复',int(counts[1])+' 条','当前已加载的回复'),
-       part('image','待发',int(counts[2])+' 图','输入框中已显示的图片预览'),icon('show','open'))
-     metric.title='查看 ChatGPT 本页统计与数据来源'
-     metric.setAttribute('aria-label',metric.title+'。'+metric.textContent)
+     const {counts,context,cache,live,rate}=estimate
+     const values=chatValues(),budget=api.prefs.chatBudget*1000
+     if(api.prefs.estimates){
+       const ctx=part('ctx','上下文',values.context,'本页文字约 '+int(context)+' Token'+(budget?' · 参考上限 '+int(budget):''),values.extra)
+       ctx.toggleAttribute('data-high',!!budget&&context>=budget*.8)
+       const speed=part('speed','',values.speed,rate==null?'等待一段连续输出后估算 Token/s':(live?'本轮':'最近一轮')+'可见文字的平均输出速度')
+       speed.toggleAttribute('data-live',!!live)
+       metric.replaceChildren(
+         part('cache','缓存',values.cache,cache==null?'至少需要两轮输入':'缓存命中率参考 · 仅估算可复用前缀比例，服务端命中未知'),
+         ctx,speed,icon('show','open'))
+     }else{
+       metric.replaceChildren(
+         part('session','本页',int(counts[0])+' 轮','已加载的对话轮次'),
+         part('message','回复',int(counts[1])+' 条','已加载的回复'),
+         part('image','待发',int(counts[2])+' 图','输入框中已显示的图片预览'),icon('show','open'))
+     }
+     metric.title=brand+(api.prefs.estimates?' · ≈ 本地估算，点击查看算法和参考上限':' · 查看本页统计和估算设置')
+     metric.setAttribute('aria-label',metric.title+'。'+metric.textContent+'。待发图片 '+counts[2]+' 张')
      return
    }
    const t=snapshot?.thread, p=snapshot?.periods?.[period]
@@ -518,7 +587,7 @@ function makePanel(placement,base,api,panelCss){
    roundMode()
    const p=snapshot?.periods?.[period]
    const editing=active==='options'
-   popup.setAttribute('aria-label',editing?'背景、外观与输入':active==='chat'?'ChatGPT 本页统计':'本机 Codex 用量面板')
+   popup.setAttribute('aria-label',editing?'背景、外观与输入':active==='chat'?brand+' 本页统计':'本机 Codex 用量面板')
    options.setAttribute('aria-pressed',String(editing))
    card.toggleAttribute('data-settings',editing)
    gear.setAttribute('aria-expanded',String(editing&&popup.matches(':popover-open')))
@@ -555,10 +624,13 @@ function makePanel(placement,base,api,panelCss){
    const space=Math.floor(box.top-24)
    popup.toggleAttribute('data-short',space<409)
    popup.toggleAttribute('data-tiny',space<344)
-   popup.style.setProperty('--space',(space>=234?space:innerHeight-40)+'px')
+   const below=innerHeight-box.bottom-24
+   const low=active==='chat'&&space<186&&below>=186
+   popup.style.setProperty('--space',Math.floor(low?below:space>=(active==='chat'?186:234)?space:innerHeight-40)+'px')
    const w=popup.offsetWidth
    const l=Math.max(12,Math.min(innerWidth-w-12,box.left+(box.width-w)/2))
    let b=Math.max(14,innerHeight-box.top+9)
+   if(low)b=Math.max(14,innerHeight-box.bottom-9-popup.offsetHeight)
    if(b+popup.offsetHeight>innerHeight-11)b=Math.max(12,Math.round((innerHeight-popup.offsetHeight)*.5))
    popup.style.setProperty('--left',l+'px');popup.style.setProperty('--bottom',b+'px')
  }
@@ -652,13 +724,13 @@ function makePanel(placement,base,api,panelCss){
         return
       }
       const k=String(data?.updated)+'/'+data?.complete+'/'+data?.issues
-      if(k!==lastPlot&&(finger==='home'||popup.matches(':popover-open'))&&active!=='options'){
+      if(k!==lastPlot&&(finger==='home'||popup.matches(':popover-open'))&&active!=='options'&&active!=='chat'){
         lastPlot=k;paint()
       }
    },
-   sync(){refresh()},
+   sync(){refresh();if(chat){countChat();meterData();updateDetails()}},
    destroy(){
-     cancelAnimationFrame(countFrame)
+     chatMeter?.destroy()
      desk.destroy()
      if(typePop.matches(':popover-open'))typePop.hidePopover()
      if(popup.matches(':popover-open'))popup.hidePopover()

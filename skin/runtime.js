@@ -14,6 +14,9 @@ function installSkin(assets,prefs){
  // The host id belongs exclusively to a local Codex thread. ChatGPT addresses
  // remain in this renderer even if they have exactly the same UUID format.
  let chat=false,chatPane=null,route='',anonymous=0,localKey='',accountRev=0
+ let dot=false,room=null,roomView=null
+ const tokens=makeTextTokens()
+ const chatRates=new Map()
  let enabled=false,done=false,raf=0,prefRev=0,mountTimer=0,routeRev=0,lastMatch=null
  const reading=makeReading(()=>hub?.readSync())
  const chosen=key=>assets.gallery.find(s=>s.id===key)||assets.gallery[0]
@@ -41,11 +44,21 @@ function installSkin(assets,prefs){
  }
  const ui={prefs,reduced,apply,layout,reading,gallery:assets.gallery,chosen,get dimmed(){return dim},
    get id(){return id},get auto(){return auto},
-   get chat(){return chat},get chatPane(){return chatPane},get route(){return route},
+   tokens,get chat(){return chat},get dot(){return dot},get chatPane(){return chatPane},get route(){return route},
+   lastSpeed(row,value){
+     if(!chat||!route||!prefs.estimates)return null
+     if(Number.isFinite(value)){
+       chatRates.delete(route)
+       chatRates.set(route,{id:row.id,stamp:row.stamp,n:row.tokens,value})
+       if(chatRates.size>64)chatRates.delete(chatRates.keys().next().value)
+     }
+     const r=chatRates.get(route)
+     return r&&r.id===row.id&&r.stamp===row.stamp&&r.n===row.tokens?r.value:null
+   },
    sameRoute(){return !!binding&&route===(chat?chatIdentity():identity())},
    chatCount(){hub?.countChat?.()},
    accountChanged(){
-     accountRev++;reading.clearChat()
+     accountRev++;reading.clearChat();chatRates.clear()
      if(chat)identify()
    },
    setAuto(v){
@@ -82,7 +95,7 @@ function installSkin(assets,prefs){
        tune()
      }else if('interactive' in next||'dimLong' in next||'respond' in next)tune()
      else if('spectrum' in next)edge?.sync()
-     else if(['follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas','reference','figures','compare','rounds'].some(k=>k in next))apply()
+     else if(['follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas','reference','figures','compare','rounds','estimates','chatBudget'].some(k=>k in next))apply()
    }
  }
  ui.desk=makeDeskState(ui)
@@ -105,6 +118,10 @@ function installSkin(assets,prefs){
  }
  function chatIdentity(){
    if(!chat||!binding)return ''
+   if(dot){
+     const key=binding.root.dataset.dotComposer
+     return 'chat:'+accountRev+':dot:'+(key&&key.length<=256?key:localKey)
+   }
    const portal=binding.root.querySelector('[data-above-composer-conversation-id]')
    const response=!portal?.dataset.aboveComposerConversationId&&chatPane?.querySelector('[data-chatgpt-selection-conversation-id]:not([hidden],[inert],[hidden] *,[inert] *,[aria-hidden=true] *)')
    const key=portal?.dataset.aboveComposerConversationId||response?.dataset.chatgptSelectionConversationId||
@@ -123,6 +140,7 @@ function installSkin(assets,prefs){
  function detach(){
    sizes.disconnect();reading.select('');edge?.clear()
    figures?.destroy();figures=null
+   roomView?.destroy();roomView=null;room=null;dot=false
    stream?.destroy();stream=null;auto=false
    transcript=null
    if(dim){dim=false;light?.reading(false)}
@@ -135,6 +153,7 @@ function installSkin(assets,prefs){
  }
  function apply(){
    if(!enabled)return
+   if(!prefs.estimates)chatRates.clear()
    stream?.sync()
    figures?.sync()
    const eco=prefs.eco||reduced()||auto
@@ -185,15 +204,19 @@ function installSkin(assets,prefs){
      return
    }
    const {edit,root,body,frame,isChat}=target
-   const place=root.getAttribute('data-composer-placement')==='home'?'home':'thread'
-   const pane=isChat&&(root.closest('.thread-scroll-container,[data-app-action-timeline-scroll]')||
+   const isDot=root.matches(dotComposer)
+   const place=!isDot&&root.getAttribute('data-composer-placement')==='home'?'home':'thread'
+   const container=isDot&&(root.closest('main.thread-pane')||root.closest('.thread-pane,.messaging-root,[data-app-shell-active-page=true],main')||root)
+   const pane=isDot?(container.querySelector('.conversation-viewport > .messages-scroll,[data-role=messages-scroll]:not(.reply-chain-transcript)')||container):
+     isChat&&(root.closest('.thread-scroll-container,[data-app-action-timeline-scroll]')||
        root.closest('[data-app-shell-active-page=true],[data-app-shell-main-pane],main')||root)
    if(binding?.editor===edit&&binding.root===root&&binding.body===body&&binding.frame===frame&&binding.grip.isConnected&&
-      hub?.host.isConnected&&place===placement&&chat===isChat&&(!chat||chatPane===pane)){
+      hub?.host.isConnected&&place===placement&&chat===isChat&&dot===isDot&&(!dot||room===container)&&(!chat||chatPane===pane)){
      identify();return
    }
    detach()
-   chat=isChat
+   chat=isChat;dot=isDot
+   if(dot){room=container;roomView=attachDot(room,pane,root)}
    if(chat){
      chatPane=pane;localKey='temp:'+(++anonymous)
      chatPane.setAttribute('data-lumi-chat-pane','')
@@ -223,7 +246,7 @@ function installSkin(assets,prefs){
  function soon(){
    if(!mountTimer&&enabled&&!done)mountTimer=setTimeout(probe,35)
  }
- const focusMarkers=findRoot+',.ProseMirror,textarea,[data-above-composer-conversation-id]'
+ const focusMarkers=findRoot+',.ProseMirror,textarea,[data-above-composer-conversation-id],.messages-scroll'
  const visibilityChanges=new Set(['hidden','inert','aria-hidden','contenteditable','readonly','disabled'])
  const changes=new MutationObserver(records=>{
    // Streamed text, token deltas and scrolling never cause a scan of the whole document.
@@ -252,11 +275,12 @@ function installSkin(assets,prefs){
    edge=makeEdge(shell,ui)
    side=makeSidebar(shell,ui)
    clips=makeClippings(shell,ui,side,assets.clippings)
-   changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active','data-sidebar-active-conversation','data-above-composer-conversation-id','data-chatgpt-selection-conversation-id','data-chatgpt-composer','data-thread-find-composer','inert','hidden','aria-hidden','contenteditable','readonly','disabled']})
+   changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active','data-sidebar-active-conversation','data-above-composer-conversation-id','data-chatgpt-selection-conversation-id','data-chatgpt-composer','data-thread-find-composer','data-dot-composer','inert','hidden','aria-hidden','contenteditable','readonly','disabled']})
    look.observe(doc,{attributes:true,attributeFilter:['data-reduced-motion','data-theme']})
    probe();if(!binding)apply()
  }
  function reset(){
+   chatRates.clear()
    enabled=false;clearTimeout(mountTimer);mountTimer=0;cancelAnimationFrame(raf);raf=0
    changes.disconnect();look.disconnect()
    clips?.destroy();clips=null;side?.destroy();side=null;detach();ui.desk.reset();reading.unmount();edge?.destroy();edge=null;light?.destroy();light=null;rail=null
@@ -275,6 +299,7 @@ function installSkin(assets,prefs){
    }
    return {id,place:placement,revision:routeRev,options:prefRev,prefs:{...prefs},active:enabled,
      textSize:reading.size,fontChanges:reading.changes,editing:!!hub?.editing,autoEco:auto,tools:ui.desk.status(),rounds:hub?.rounds||0,
+     needsVocabulary:!!(enabled&&chat&&prefs.estimates&&!tokens.started),
      visible:!document.hidden,front:document.hasFocus(),optics:!!light?.ready,scene:light?.current||null,dimmed:dim}
  }
  function deliver(data,revision){
@@ -300,5 +325,10 @@ function installSkin(assets,prefs){
  for(const q of media)q.addEventListener('change',apply,{signal})
  window.addEventListener('pagehide',dispose,{signal,once:true})
  try{engage()}catch(err){dispose();throw err}
- return Object.freeze({state,deliver,appearance,reading:reading.receive,extras:x=>enabled&&!done&&ui.desk.receive(x),action,dispose})
+ function vocabulary(code){
+   if(!enabled||done||!chat||!prefs.estimates||tokens.started)return false
+   tokens.supply(code).then(()=>{if(enabled&&!done&&chat)ui.chatCount()})
+   return true
+ }
+ return Object.freeze({state,deliver,vocabulary,appearance,reading:reading.receive,extras:x=>enabled&&!done&&ui.desk.receive(x),action,dispose})
 }

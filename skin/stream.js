@@ -79,7 +79,7 @@ function makeStream(root,edit,api){
  const pane=api.chatPane||root.closest('.thread-scroll-container,[data-app-action-timeline-scroll]')
  const chat=!!api.chat,route=()=>api.route??api.id
  const paste=makePasteWatch(root,edit,api,signal),rate=makeRateGuard(api)
- const final=chat?'[data-chatgpt-assistant-response],[data-message-author-role=assistant]:not([data-chatgpt-assistant-response] *):not(:has([data-chatgpt-assistant-response]))':'[data-response-update-thread][data-response-update-turn][data-response-update-item][data-completed-response-item][data-final-response=true]'
+ const final=api.dot?'.message-row[data-message-id]:is(.assistant,[data-dot-message]):not(.self,.pending)':chat?'[data-chatgpt-assistant-response],[data-message-author-role=assistant]:not([data-chatgpt-assistant-response] *):not(:has([data-chatgpt-assistant-response]))':'[data-response-update-thread][data-response-update-turn][data-response-update-item][data-completed-response-item][data-final-response=true]'
  const stop='button:is([aria-label="停止"],[aria-label="停止生成"],[aria-label="停止生成回复"],[aria-label="Stop"],[aria-label="Stop generating" i],[data-testid="stop-button"])'
  let active=false,releaseAt=0,follow=true,unseen=false,frame=0,check=0,key='',lastTop=0,lastHeight=0,hold=0
  let hovering=false,userUntil=0,highlight=null,glow=0,jumping=0,wait=0,markFrame=0,resumedRange=null
@@ -206,6 +206,10 @@ function makeStream(root,edit,api){
  function markData(response){
    if(chat){
      if(!response?.isConnected||!route()||response.closest(clipInactive)||!pane.contains(response))return null
+     if(api.dot){
+       const item=response.dataset.messageId
+       return item&&item.length<=256?{id:route(),item,turn:item}:null
+     }
      const turn=response.closest('[data-chatgpt-conversation-turn-id]')?.dataset.chatgptConversationTurnId
      const field=response.matches('[data-chatgpt-selection-message-id]')?response:response.querySelector('[data-chatgpt-selection-message-id]')
      const raw=field?.dataset.chatgptSelectionConversationId?.replace(/^chatgpt:/i,'')
@@ -227,7 +231,9 @@ function makeStream(root,edit,api){
  }
  function bookmark(response){
    let bar=response.querySelector('.turn-action-controls > [data-markdown-copy=exclude]:not(button)')||response.querySelector('.turn-action-controls')
-   if(chat){
+   if(api.dot){
+     bar=response.querySelector('.message-bubble-wrap')
+   }else if(chat){
      bar=bar||response.querySelector('[data-testid=message-actions],[data-message-actions]')||response
      const prior=response.querySelector('[data-lumi-pin]')
      if(prior&&prior.parentElement!==bar)prior.remove()
@@ -239,6 +245,7 @@ function makeStream(root,edit,api){
    if(current){repaint(current,data);return}
    const btn=document.createElement('button')
    btn.type='button';btn.setAttribute('data-lumi-pin','');btn.setAttribute('data-markdown-copy','exclude')
+   if(api.dot)btn.setAttribute('data-lumi-dot-pin','')
    if(bar===response)btn.setAttribute('data-lumi-chat-pin','')
    const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path')
    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
@@ -320,7 +327,7 @@ function makeStream(root,edit,api){
              api.chatCount();consider(m.target)
            }
          }else{
-           const markers='[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response],[data-message-author-role=assistant]'
+           const markers=api.dot?'.message-row[data-message-id]':'[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response],[data-message-author-role=assistant]'
            for(const n of [...m.addedNodes,...m.removedNodes]){
              if(n.nodeType!==1||n.hasAttribute('data-lumi-pin')||n.closest('[data-markdown-text-style]'))continue
              const affected=n.matches(markers)||n.childElementCount&&n.querySelector(markers)
@@ -357,7 +364,8 @@ function makeStream(root,edit,api){
  }
  if(pane){
    attach()
-   observer.observe(pane,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label','data-final-response','data-completed-response-item','data-response-update-item',...(chat?['hidden','inert','data-chatgpt-search-message-ids','data-chatgpt-selection-message-id','data-chatgpt-conversation-turn-id']:[])]})
+   observer.observe(pane,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label','data-final-response','data-completed-response-item','data-response-update-item',...(chat?['hidden','inert','data-chatgpt-search-message-ids','data-chatgpt-selection-message-id','data-chatgpt-conversation-turn-id']:[]),...(api.dot?['data-message-id','data-dot-message']:[])]})
+   if(api.dot&&!pane.contains(root))observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label']})
    heights.observe(pane);heights.observe(root)
    for(const child of pane.children)if(!child.contains(root))heights.observe(child)
    running();select();sync()

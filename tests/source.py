@@ -40,6 +40,11 @@ skin/tide.webp
 skin/environments.js
 skin/gallery.cjs
 skin/bundle.cjs
+skin/dot.js
+skin/dot.css
+skin/chat.js
+skin/tokens.js
+skin/vocab.cjs
 skin/clippings.js
 skin/clippings.css
 skin/notation.js
@@ -77,6 +82,11 @@ tests/clippings.cjs
 tests/learning.cjs
 tests/learning.py
 tests/composer.py
+tests/chat.py
+tests/dot.html
+tests/metrics.cjs
+tests/stress.py
+tests/vocab.py
 tests/edge.html
 tests/package.py
 tests/source.py

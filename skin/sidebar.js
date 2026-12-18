@@ -13,6 +13,7 @@ function originIcon(source){
    svg.append(p)
  }
  if(source==='Codex')path('M5 6.8 10.3 12 5 17.2M12.4 17.2H19')
+ else if(source==='Dot')path('M12 3c7 0 10 4.2 10 9s-4.2 9-10 9S2 17 2 12s3-9 10-9ZM9 11v2m6-2v2')
  else for(let a=0;a<360;a+=60)path('M12 8.42 6.3 11.7V7.35a5.28 5.28 0 0 1 9.92-2.5',a)
  return svg
 }
