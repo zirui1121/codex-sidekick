@@ -128,7 +128,13 @@ async function appendClip(editor,body,valid){
      r.setStartBefore(last);r.collapse(true)
    }else{r.selectNodeContents(tail);r.collapse(false)}
    s.removeAllRanges();s.addRange(r)
-   if(!valid()||!s.isCollapsed||!editor.contains(s.anchorNode)||before!==editor.textContent)return false
+   // ProseMirror updates its internal selection on selectionchange. After a
+   // window snap, pasting in the same task can still use the old caret.
+   await new Promise(resolve=>setTimeout(resolve,36))
+   if(!valid()||document.activeElement!==editor||!s.isCollapsed||!editor.contains(s.anchorNode)||before!==editor.textContent)return false
+   const prefix=document.createRange()
+   prefix.selectNodeContents(editor);prefix.setEnd(s.anchorNode,s.anchorOffset)
+   if(prefix.toString()!==before)return false
    const data=new DataTransfer()
    data.setData('text/plain',addition)
    editor.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true,bubbles:true}))

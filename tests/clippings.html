@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none';">
-<title>流光 3.4 · 选段与公式的离线样例</title>
+<title>流光 3.5 · 选段与公式的离线样例</title>
 <link rel="stylesheet" href="../skin/conversation.css">
+<link rel="stylesheet" href="../skin/figures.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#eef6ff;background:#081428 url(../skin/ocean.webp) center/cover;font:15px/1.7 "Segoe UI Variable","Microsoft YaHei UI",sans-serif}
@@ -54,6 +55,10 @@ html[data-theme=light] body,html[data-theme=light] #shell{background:#e2ecf7;col
 <script src="../skin/sidebar.js"></script>
 <script src="../skin/extract.js"></script>
 <script src="../skin/notation.js"></script>
+<script src="../skin/figures.js"></script>
+<script src="../skin/rounds.js"></script>
+<script src="../skin/compare.js"></script>
+<script src="../skin/reference.js"></script>
 <script src="../skin/clippings.js"></script>
 <script>
 const get=q=>document.querySelector(q)
@@ -128,7 +133,7 @@ function change(i,plain=false){
  composer.append(field,clipEl('small','',chat?'ChatGPT':'Codex'))
 }
 change(0)
-const api={prefs:{questions:true,transfer:true,formulas:true,unified:true},get id(){return mode%2?uid(mode):''},desk:{tasks(){}},routeChanged:()=>clips?.schedule(),resetClippings:()=>clips?.clear()}
+const api={prefs:{questions:true,transfer:true,formulas:true,unified:true},get id(){return mode%2?uid(mode):''},desk:{tasks(){}},routeChanged:()=>clips?.schedule(),resetClippings:local=>clips?.clear(local)}
 let clips=null
 const side=makeSidebar(shell,api)
 clips=makeClippings(shell,api,side,'')

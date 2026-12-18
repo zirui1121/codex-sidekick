@@ -260,9 +260,15 @@ function makePanel(placement,base,api,panelCss){
    restore.setAttribute('aria-label',restore.title)
  }
  function extras(tools=false){
-   const line=node('div',tools?'effects feature-set':'effects')
-   line.setAttribute('role','group');line.setAttribute('aria-label',tools?'对话工具':'通用动效')
-   for(const [key,label,note] of tools?[
+   const study=tools==='study'
+   const line=node('div',study?'effects study-set':tools?'effects feature-set':'effects')
+   line.setAttribute('role','group');line.setAttribute('aria-label',study?'学习与用量':tools?'对话工具':'通用动效')
+   for(const [key,label,note] of study?[
+     ['reference','题面随读','固定选段或截图。关闭后清除本窗口暂存的题面'],
+     ['figures','图号引用','给输入框已载入的图片编号，按图号插入引用'],
+     ['compare','公式对照','在公式预览中对照两步的变化。需要打开公式增强'],
+     ['rounds','每轮用量','在对话统计条的「每轮」页按需读取近期用量']
+   ]:tools?[
      ['unified','会话来源','在原生侧栏的最近对话下显示来源和筛选'],
      ['pins','回复书签','在回复操作区收藏本机对话的关键解答'],
      ['follow','跟随回复','在底部跟随新内容，上翻或选择文字时暂停'],
@@ -337,7 +343,7 @@ function makePanel(placement,base,api,panelCss){
    }
    visual.append(extras())
    grid.append(visual,switches)
-   slot.append(grid,extras(true))
+   slot.append(grid,extras(true),extras('study'))
    syncControls()
  }
  function editTheme(){
@@ -352,7 +358,22 @@ function makePanel(placement,base,api,panelCss){
    syncControls();restore.focus({preventScroll:true})
  },'restore')
  restore.append(node('span','','还原本款'))
- const tabs=seg([['overview','概览'],['model','模型'],['days','活跃']],'统计内容',id=>{active=id;paint(true)},'tabs')
+ const roundView=makeRoundView({node,button,slot,int,compact,share,request:()=>{paint();position()}})
+ const modes=[['overview','概览'],['model','模型'],['days','活跃']]
+ if(!home)modes.push(['rounds','每轮'])
+ const tabs=seg(modes,'统计内容',id=>{
+   if(id==='rounds')roundView.start()
+   active=id;paint(true);position()
+ },'tabs')
+ const roundTab=tabs.querySelector('[data-id=rounds]')
+ function roundMode(){
+   if(!roundTab)return
+   const show=api.prefs.rounds
+   roundTab.hidden=!show
+   card.toggleAttribute('data-round-tab',show)
+   if(!show&&active==='rounds')active='overview'
+ }
+ roundMode()
  const terms=seg([['7','7 天'],['30','30 天'],['all','全部']],'统计范围',id=>{period=id;api.save({period});if(active==='options')active='overview';paint(true)},'period')
  const options=button('流光设置','settings',editTheme)
  options.title='流光设置 · 背景与输入'
@@ -449,10 +470,11 @@ function makePanel(placement,base,api,panelCss){
    const cache=part('cache','缓存',share(t?.cached,t?.input),'本会话缓存命中率 · 缓存输入 '+int(t?.cached)+' / 输入 '+int(t?.input))
    const rate=part('speed','',Number.isFinite(t?.tps)?t.tps.toFixed(1)+' tok/s':'— tok/s','本轮或最近一轮的平均输出速度，包含思考、工具和等待时间')
    metric.replaceChildren(cache,c,rate,icon('show','open'))
-   metric.title=t?'当前会话 · '+int(t.total)+' Token · 点击查看本机用量':'没有匹配的本地用量记录，缺失项显示为 —'
+   metric.title=t?'当前会话 · '+int(t.total)+' Token · 点击查看本机用量'+(api.prefs.rounds?'和每轮明细':''):'没有匹配的本地用量记录，缺失项显示为 —'
    metric.setAttribute('aria-label',metric.title+'。'+metric.textContent)
  }
  function paint(transition=false){
+   roundMode()
    const p=snapshot?.periods?.[period]
    const editing=active==='options'
    popup.setAttribute('aria-label',editing?'背景、外观与输入':'本机用量面板')
@@ -460,10 +482,12 @@ function makePanel(placement,base,api,panelCss){
    card.toggleAttribute('data-settings',editing)
    gear.setAttribute('aria-expanded',String(editing&&popup.matches(':popover-open')))
    back.hidden=restore.hidden=!editing
-   tabs.hidden=terms.hidden=options.hidden=editing
+   tabs.hidden=options.hidden=editing
+   terms.hidden=editing||active==='rounds'
    tabs.sync(active==='options'?'overview':active);terms.sync(period)
    slot.replaceChildren()
    if(active==='options')settings()
+   else if(active==='rounds')roundView.render(snapshot?.rounds,api.id)
    else if(!p)slot.append(node('div','empty','正在读取本机用量…'))
    else if(active==='model')models(p)
    else if(active==='days')heat(p)
@@ -504,6 +528,7 @@ function makePanel(placement,base,api,panelCss){
    }
    if(popup.matches(':popover-open'))return
    if(card.parentNode!==popup)popup.append(card)
+   if(active==='rounds')roundView.start()
    paint()
    popup.showPopover();position();metric.setAttribute('aria-expanded','true')
    close.title='关闭用量';close.setAttribute('aria-label',close.title)
@@ -516,6 +541,7 @@ function makePanel(placement,base,api,panelCss){
    if(popup.matches(':popover-open'))popup.hidePopover();else open()
  }
  function refresh(force=false){
+   roundMode()
    host.toggleAttribute('data-eco',api.prefs.eco||api.reduced()||api.auto)
    source.hidden=!api.prefs.unified
    desk.sync()
@@ -563,7 +589,8 @@ function makePanel(placement,base,api,panelCss){
  mini.type='button';mini.addEventListener('click',open)
  refresh()
  return {host,open,readSync,desk,readingState(){if(active==='options')syncControls()},
-   get editing(){return desk.editing||typePop.matches(':popover-open')||active==='options'&&(popup.matches(':popover-open')||finger==='home')},
+   get rounds(){return active==='rounds'&&popup.matches(':popover-open')&&api.prefs.rounds?roundView.ticket:0},
+   get editing(){return desk.editing||typePop.matches(':popover-open')||(active==='options'||active==='rounds')&&(popup.matches(':popover-open')||finger==='home')},
    get frames(){return [card,metric,shortcuts,mini,typeCard,...desk.frames]},
    get big(){return home&&finger==='home'},
    fit(maxWidth,tight){
@@ -575,7 +602,12 @@ function makePanel(placement,base,api,panelCss){
      position()
    },
    push(data){
+      const prev=snapshot?.rounds
       snapshot=data;meterData()
+      if(active==='rounds'){
+        if(popup.matches(':popover-open')&&JSON.stringify(prev)!==JSON.stringify(data?.rounds)){paint();position()}
+        return
+      }
       const k=String(data?.updated)+'/'+data?.complete+'/'+data?.issues
       if(k!==lastPlot&&(finger==='home'||popup.matches(':popover-open'))&&active!=='options'){
         lastPlot=k;paint()

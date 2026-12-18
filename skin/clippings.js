@@ -6,6 +6,10 @@ function clipEl(tag,cls='',text=''){
 }
 function clipIcon(name){
  const d={
+   pin:'m14 3 7 7-4 1-5 6-5-5 6-5ZM9.5 14.5 3 21',
+   locate:'M3 5h12a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H4m6-6-6 6 5 4',
+   expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+   compare:'M3 4h7v16H3zM14 4h7v16h-7z',
    ask:'M8 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6l4 3v-3h4a2 2 0 0 0 2-2v-5M14 4h7m-3.5-3v6M8 10h4m-4 4h8',
    move:'M5 8h15l-4-4m4 12H4l4 4',
    next:'M4 12h15m-6-6 6 6-6 6',
@@ -36,13 +40,16 @@ function makeClippings(shell,api,side,css){
  root.append(tray,dock,toast,dialog)
  document.body.append(host)
  const bank=new Map()
+ let basis=null
+ let resizeUntil=0,resizeRetry=0
  let cargo=null,popup=null,free=null,delay=0,flashing=0,frame=0,range=null,down=false,busy=false
  let composing=false,returnTo=null,scopeKey=null,routeTimer=0,turn=0,waiting=0,watched=null,hideSelection=false
  const route=(all=false,anchor=null)=>clipRoute(shell,side,all,anchor)
  const same=(a,b)=>!!(a&&b&&a.address===b.address&&a.account===b.account)
  const identity=r=>({address:r.address,source:r.source,title:r.title,account:r.account})
  const label=r=>r.title||r.source+' 对话'
- const ready=()=>!!(prefs.questions||prefs.transfer||prefs.formulas)
+ const ready=()=>!!(prefs.questions||prefs.transfer||prefs.formulas||prefs.reference)
+ const paper=makePaper({shell,root,prefs,signal,route,identity,same,button,notice,refresh:schedule,available:()=>!dialog.open&&!busy})
  function button(text,icon,action,cls=''){
    const b=clipEl('button',cls)
    b.type='button';b.setAttribute('aria-label',text)
@@ -83,6 +90,7 @@ function makeClippings(shell,api,side,css){
    returnTo=null;schedule()
  }
  function open(kind,title,icon,where){
+   paper.hide()
    if(popup)dismiss(false)
    const old=root.activeElement
    if(old?.isConnected&&!tray.contains(old))returnTo=old
@@ -105,10 +113,18 @@ function makeClippings(shell,api,side,css){
    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()
  })
  function totalClips(list){return list.reduce((n,x)=>n+x.quote.length+x.question.length,0)}
- function clear(){
+ function clear(local=null){
+   clearTimeout(resizeRetry);resizeRetry=0
+   const keep=local&&!busy&&['compare','math'].includes(popup?.kind)&&popup.where?.verified&&
+     popup.where.editor===local.editor&&popup.where.address===local.address
+   paper.reset(local);basis=null
    turn++;clearTimeout(routeTimer);routeTimer=0;waiting=0;cargo=null;bank.clear();scopeKey=null
    clearTimeout(flashing);toast.hidden=true;toast.textContent=''
-   hideTray();dismiss(false);dock.hidden=true;dock.replaceChildren();busy=false
+   hideTray();dock.hidden=true;dock.replaceChildren();busy=false
+   if(keep){
+     popup.where.account=scopeKey=local.account;popup.where.targets=[]
+     schedule()
+   }else dismiss(false)
  }
  function checkAccount(){
    const account=side.clipInfo().account
@@ -150,8 +166,8 @@ function makeClippings(shell,api,side,css){
    let last=null
    if(selection){
      if(!list.length&&bank.size>=10){notice('已有 10 条对话暂存问题。请先处理其中一条。');return}
-     if(list.length>=12||selection.text.length+totalClips(list)>clipLimit){notice('每组最多 12 段、24,000 字符，请先处理已选内容。');return}
-     last={quote:selection.text,question:'',uncertain:selection.uncertain}
+     if(list.length>=12||selection.text.length+(selection.question?.length||0)+totalClips(list)>clipLimit){notice('每组最多 12 段、24,000 字符，请先处理已选内容。');return}
+     last={quote:selection.text,question:selection.question||'',uncertain:selection.uncertain}
      list.push(last);bank.set(where.address,list)
    }
    if(!list.length)return
@@ -195,10 +211,36 @@ function makeClippings(shell,api,side,css){
    if(focus){focus.focus({preventScroll:true});focus.closest('.card').scrollIntoView({block:'nearest'})}
    else save.focus()
  }
- function math(where,source){
+ function pair(where,a,b){
+   if(!prefs.formulas||!prefs.compare||!where||!checkAccount()||!same(where,route()))return
+   basis=null
+   open('compare','公式前后对照','compare',where)
+   free=makeComparison({inner,bar,footer,button,copy,ask:prefs.questions?(text=>ask(where,{
+     text,question:'从上一步到这一步，变化的项是怎样推导出来的？请把中间步骤写出来。'
+   })):null},a,b)
+ }
+ function math(where,source,element=null){
    if(!prefs.formulas||!checkAccount())return
+   let compare=null
+   if(where&&prefs.compare){
+     const known=source.known!==false&&!source.uncertain
+     const items=known&&selectedPair(source.text)
+     if(items){pair(where,...items);return}
+     const previous=same(where,basis)?basis.tex:element?precedingTeX(shell,element):''
+     const parsed=clipTeX(source.text)
+     if(known&&same(where,basis)&&!parsed.extra){pair(where,previous,parsed.tex);return}
+     compare={
+       previous,
+       start:t=>pair(where,previous,t),
+       hold:t=>{
+         if(!prefs.compare||!checkAccount()||!same(where,route()))return
+         basis={...identity(where),tex:t}
+         dismiss(false);notice('已选上一步。请点另一条公式，或选中源码后点「公式」。',4600)
+       }
+     }
+   }
    open('math','公式预览','math',where)
-   free=makeNotation({inner,bar,footer,button,copy,ask:prefs.questions&&where?(text=>ask(where,{text})):null},source)
+   free=makeNotation({inner,bar,footer,button,copy,compare,ask:prefs.questions&&where?(text=>ask(where,{text})):null},source)
  }
  function carry(where,text,questions=false){
    if(!prefs.transfer||!where||!text.trim()||!checkAccount())return
@@ -340,11 +382,18 @@ function makeClippings(shell,api,side,css){
  function redraw(){
    frame=0
    if(signal.aborted)return
-   if(!cargo&&!bank.size&&!popup){
+   if(!cargo&&!bank.size&&!popup&&!paper.active&&!basis){
      observe(null);dock.hidden=true;dock.replaceChildren();scopeKey=null;return
    }
    if(!checkAccount())return
    const now=route()
+   // The native composer's width can briefly reach zero during a snap.
+   // No writing or navigation action uses this grace period.
+   if(!now&&performance.now()<resizeUntil&&(paper.active||popup?.kind==='math'||popup?.kind==='compare')){
+     clearTimeout(resizeRetry);resizeRetry=setTimeout(schedule,80);return
+   }
+   if(basis&&!same(basis,now))basis=null
+   paper.sync(now)
    if(popup){
      if(popup.where&&!same(popup.where,now))dismiss(false)
      return
@@ -360,13 +409,14 @@ function makeClippings(shell,api,side,css){
      }
    }
    const list=now&&bank.get(now.address)
-   if(!cargo&&!list){dock.hidden=true;dock.replaceChildren();observe(null);return}
+   if(!cargo&&!list&&!basis){dock.hidden=true;dock.replaceChildren();observe(null);return}
    const pending=cargo&&now?.verified&&now.account&&now.account===cargo.from.account&&!same(now,cargo.from)&&
       (cargo.manual||cargo.to?.address===now.address)
    const handoff=waiting?'正在切换…':pending?'确认待传文字':'待传文字'
-   const fingerprint=[now?.address,list?.length,cargo?handoff:''].join(' ')
+   const fingerprint=[now?.address,list?.length,cargo?handoff:'',basis?1:0].join(' ')
    if(dock.dataset.state!==fingerprint||!dock.childElementCount){
      dock.replaceChildren();dock.dataset.state=fingerprint
+     if(basis)dock.append(button('已选上式 · 取消','close',()=>{basis=null;schedule()},'pill glass cancel-pair'))
      if(list){
        const addr=identity(now)
        dock.append(button('追问 · '+list.length,'ask',()=>{
@@ -381,7 +431,7 @@ function makeClippings(shell,api,side,css){
    if(!busy)edgePosition(now)
  }
  function schedule(){
-   if(!frame&&!signal.aborted&&(cargo||bank.size||popup||!dock.hidden||watched))frame=requestAnimationFrame(redraw)
+   if(!frame&&!signal.aborted&&(cargo||bank.size||popup||paper.active||basis||!dock.hidden||watched))frame=requestAnimationFrame(redraw)
  }
  function showTray(keyboard=false){
    clearTimeout(delay)
@@ -403,10 +453,12 @@ function makeClippings(shell,api,side,css){
      if(!value?.text?.trim()||value.text.length>clipLimit){notice(value?.error||'请缩小范围，选择可见的文字。');return}
      hideSelection=true
      if(kind==='ask')ask(fresh,value)
+     else if(kind==='paper'){if(fresh&&checkAccount())paper.select(fresh,value,current)}
      else if(kind==='move')carry(fresh,value.text)
-     else math(fresh,value)
+     else math(fresh,value,clipElement(current.startContainer))
    }
    if(prefs.questions&&where)tray.append(button('追问这段','ask',()=>choose('ask'),'pick-ask'))
+   if(prefs.reference&&where)tray.append(button('固定题面','pin',()=>choose('paper'),'pick-paper'))
    if(prefs.transfer&&where)tray.append(button('带到对话','move',()=>choose('move'),'pick-move'))
    if(prefs.formulas)tray.append(button('公式','math',()=>choose('math'),'pick-math'))
    if(!tray.childElementCount)return
@@ -456,7 +508,7 @@ function makeClippings(shell,api,side,css){
    const el=e.target.closest?.(clipMath)
    if(!el||el.closest('a,button,[role=button],textarea,[contenteditable=true]')||!clipMessage(shell,el))return
    const source=clipFormula(el)
-   if(source?.text?.trim()&&source.text.length<=clipLimit)math(route(false,el),source)
+   if(source?.text?.trim()&&source.text.length<=clipLimit)math(route(false,el),source,el)
  },{signal})
  window.addEventListener('keydown',e=>{
     if(dialog.open||e.isComposing||!e.isTrusted)return
@@ -475,13 +527,15 @@ function makeClippings(shell,api,side,css){
  document.addEventListener('scroll',e=>{
    if(!tray.hidden&&e.target!==host)hideTray()
  },{signal,capture:true,passive:true})
- window.addEventListener('resize',()=>{hideTray();schedule()},{signal})
+ window.addEventListener('resize',()=>{resizeUntil=performance.now()+550;hideTray();schedule()},{signal})
  function sync(){
    document.documentElement.toggleAttribute('data-lumi-math',prefs.formulas)
+   if(!prefs.reference)paper.clear()
+   if(!prefs.compare||!prefs.formulas)basis=null
    if(!prefs.questions)bank.clear()
    if(!prefs.transfer){cargo=null;stopWaiting()}
    const openNow=popup?.kind
-   if(openNow&&!(openNow==='math'?prefs.formulas:prefs[openNow]))dismiss(false)
+   if(openNow&&!(openNow==='math'?prefs.formulas:openNow==='compare'?prefs.formulas&&prefs.compare:prefs[openNow]))dismiss(false)
    if(!tray.hidden)hideTray()
    schedule()
  }

@@ -5,6 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),{StringDecoder}=require('n
 const skin=require('../skin/bundle.cjs')
 const {Notebook}=require('./books.cjs')
 const {Limits}=require('./limits.cjs')
+const {TurnReader}=require('./turns.cjs')
 const APP_PAGE=/^app:\/\/-\/index\.html(?:[?#].*)?$/
 const readJSON=file=>{try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return null}}
 const writeJSON=(file,value)=>{
@@ -85,6 +86,7 @@ class ReadingSizes{
 }
 class WindowSkin{
  constructor(link,target,parent){
+   this.turns=new TurnReader()
    this.link=link;this.target=target;this.parent=parent
    this.session=null;this.context=0;this.live=false;this.lastPacket='';this.version=0
    this.sentExtras='';this.limitRequest=0;this.profile=0
@@ -153,7 +155,7 @@ class WindowSkin{
        if(status.active)await this.action('pause')
        return
      }
-     if(!status.active||!this.visible)return
+     if(!status.active||!this.visible){this.turns.clear();return}
      const parent=this.parent
      parent.refresh()
      if(status.tools){
@@ -176,10 +178,13 @@ class WindowSkin{
          if(await this.evaluate(payload))this.sentExtras=key
        }
      }
+     const ticket=status.place==='thread'&&parent.prefs.rounds?status.rounds:0
+     this.turns.update(status.id,ticket,ticket>0&&parent.raw?.threads?.some(t=>t.id===status.id&&!t.sub))
      if(!status.place)return
-     const gen=[status.revision,status.id,parent.stamp].join('/')
+     const gen=[status.revision,status.id,parent.stamp,this.turns.rev].join('/')
      if(this.lastPacket!==gen&&parent.overview){
        const data=skin.select(parent.raw,status.id,parent.overview)
+        if(this.turns.value)data.rounds=this.turns.value
        if(await this.evaluate(skin.packet(data,status.revision)))this.lastPacket=gen
      }
    }catch{
@@ -191,10 +196,11 @@ class WindowSkin{
  }
  async action(cmd){
    if(!this.context||!this.live)return false
-   if(cmd==='pause'){this.lastPacket='';this.sentExtras=''}
+   if(cmd==='pause'){this.lastPacket='';this.sentExtras='';this.turns.clear()}
    try{return !!await this.evaluate(skin.action(cmd))}catch{return false}
  }
  async disconnect(){
+   this.turns.clear()
    const sessionId=this.session
    this.context=0;this.session=null;this.live=false
    if(sessionId)try{await this.link.ask('Target.detachFromTarget',{sessionId},undefined,800)}catch{}
@@ -293,7 +299,9 @@ class NativeSkin{
    }
  }
  stop(){
-   this.ended=true;clearTimeout(this.timer);this.limits.clear();this.windows.clear()
+   this.ended=true;clearTimeout(this.timer);this.limits.clear()
+   for(const w of this.windows.values())w.turns.clear()
+   this.windows.clear()
  }
 }
 module.exports={NativeSkin,Pipe,APP_PAGE,ReadingSizes}

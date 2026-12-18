@@ -10,7 +10,7 @@ function installSkin(assets,prefs){
  const activePage='[data-app-shell-active-page="true"]'
  const findRoot='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home])'
  let binding=null,layoutNode=null,placement='',surface=null,light=null,edge=null,rail=null,hub=null,id='',lastData=null
- let stream=null,side=null,clips=null,auto=false
+ let stream=null,side=null,clips=null,figures=null,auto=false
  let enabled=false,done=false,raf=0,prefRev=0,mountTimer=0,routeRev=0,lastMatch=null
  const reading=makeReading(()=>hub?.readSync())
  const chosen=key=>assets.gallery.find(s=>s.id===key)||assets.gallery[0]
@@ -50,7 +50,7 @@ function installSkin(assets,prefs){
    news(value){hub?.desk.news(value)},
    bottom(){stream?.bottom()},jump(b){stream?.jump(b)},
    openTask(id){return side?.open(id)},
-   resetClippings(){clips?.clear()},
+   resetClippings(local){clips?.clear(local);figures?.reset()},
    routeChanged(){clips?.schedule()},
    updated(what){
      if(what==='pins')stream?.paint()
@@ -72,7 +72,7 @@ function installSkin(assets,prefs){
        tune()
      }else if('interactive' in next||'dimLong' in next||'respond' in next)tune()
      else if('spectrum' in next)edge?.sync()
-     else if(['follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas'].some(k=>k in next))apply()
+     else if(['follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas','reference','figures','compare','rounds'].some(k=>k in next))apply()
    }
  }
  ui.desk=makeDeskState(ui)
@@ -96,12 +96,13 @@ function installSkin(assets,prefs){
  function identify(){
    const key=identity()
    if(key===id)return
-   id=key;routeRev++;reading.select(id);ui.desk.select(id);stream?.select();side?.schedule()
+   id=key;routeRev++;reading.select(id);ui.desk.select(id);stream?.select();side?.schedule();figures?.sync()
    clips?.schedule()
-   if(lastData){lastData={...lastData,thread:null};hub?.push(lastData)}
+   if(lastData){lastData={...lastData,thread:null,rounds:null};hub?.push(lastData)}
  }
  function detach(){
    sizes.disconnect();reading.select('');edge?.clear()
+   figures?.destroy();figures=null
    stream?.destroy();stream=null;auto=false
    transcript=null
    if(dim){dim=false;light?.reading(false)}
@@ -112,6 +113,7 @@ function installSkin(assets,prefs){
  function apply(){
    if(!enabled)return
    stream?.sync()
+   figures?.sync()
    const eco=prefs.eco||reduced()||auto
    doc.toggleAttribute('data-lumi-eco',eco)
    binding?.sync();hub?.sync();edge?.sync();considerReading()
@@ -182,7 +184,8 @@ function installSkin(assets,prefs){
    sizes.observe(root);sizes.observe(surface);sizes.observe(hub.host)
    identify()
    stream=makeStream(root,edit,ui)
-   if(lastData)hub.push({...lastData,thread:null})
+   figures=makeFigures(root,edit,ui)
+   if(lastData)hub.push({...lastData,thread:null,rounds:null})
    apply()
  }
  function soon(){
@@ -233,7 +236,7 @@ function installSkin(assets,prefs){
      }else if(!document.hidden)soon()
    }
    return {id,place:placement,revision:routeRev,options:prefRev,prefs:{...prefs},active:enabled,
-     textSize:reading.size,fontChanges:reading.changes,editing:!!hub?.editing,autoEco:auto,tools:ui.desk.status(),
+     textSize:reading.size,fontChanges:reading.changes,editing:!!hub?.editing,autoEco:auto,tools:ui.desk.status(),rounds:hub?.rounds||0,
      visible:!document.hidden,front:document.hasFocus(),optics:!!light?.ready,scene:light?.current||null,dimmed:dim}
  }
  function deliver(data,revision){

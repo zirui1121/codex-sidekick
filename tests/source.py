@@ -22,6 +22,7 @@ client/native_theme.py
 client/paint.cjs
 client/theme.json
 client/transport.py
+client/turns.cjs
 launcher/Lumi.cs
 launcher/lumi.ico
 marketplace/.agents/plugins/marketplace.json
@@ -42,6 +43,12 @@ skin/bundle.cjs
 skin/clippings.js
 skin/clippings.css
 skin/notation.js
+skin/reference.js
+skin/compare.js
+skin/figures.js
+skin/figures.css
+skin/rounds.js
+skin/rounds.css
 skin/extract.js
 skin/katex.min.js
 skin/conversation.css
@@ -67,6 +74,8 @@ tests/stream.html
 tests/clippings.html
 tests/clippings.py
 tests/clippings.cjs
+tests/learning.cjs
+tests/learning.py
 tests/edge.html
 tests/package.py
 tests/source.py
@@ -86,7 +95,7 @@ def bundle(out):
                 text=data.decode('utf-8-sig').replace('\\','/').casefold()
                 for private in [root, Path.home()]:
                     assert private.as_posix().casefold() not in text, name
-            info = ZipInfo(name, date_time=(2026,12,17,0,0,0))
+            info = ZipInfo(name, date_time=(2026,12,18,0,0,0))
             info.create_system=3
             info.external_attr=0o100644 << 16
             archive.writestr(info,data,compress_type=ZIP_DEFLATED,compresslevel=9)

@@ -154,3 +154,52 @@ textarea.tex{font:14px/1.6 "Cascadia Mono",Consolas,monospace;max-height:20vh;mi
 }
 @media(prefers-reduced-motion:reduce){*,.glass{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.glass,button,.origins [aria-pressed=true]{border:1px solid ButtonText}.glass{background:Canvas;backdrop-filter:none}.origins [aria-pressed=true]{outline:1px solid Highlight}}
+.paper{position:fixed;display:flex;flex-direction:column;overflow:hidden;max-height:var(--paper-h,200px);border-radius:17px;pointer-events:auto}
+.paper-heading{display:flex;gap:5px;padding:4px 8px 4px 13px;align-items:center;flex:none;color:var(--ice)}
+.paper-heading>strong{font-size:13px;font-weight:580;margin-inline:2px 6px;white-space:nowrap}
+.paper-heading .icon{width:30px;height:30px;color:var(--muted)}
+.paper-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--muted)}
+.paper:not([data-image]):not([data-folded]) .paper-label{visibility:hidden}
+.paper-toggle svg{transform:rotate(180deg)}
+.paper[data-folded] .paper-toggle svg{transform:none}
+.paper-content{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0 8px 8px;border-radius:11px;background:var(--soft);padding:9px 13px;font-size:15px}
+.paper-content:focus-visible{outline-offset:-2px}
+.paper-text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;line-height:1.68;tab-size:4;margin:0}
+pre.paper-text{white-space:pre;font:14px/1.6 Consolas,"Cascadia Code",monospace}
+.paper-text math{font-family:"Cambria Math",math;font-size:1.2em}
+.paper-text>math{font-size:1.45em}
+.paper-image{display:block;margin:auto;max-height:calc(var(--paper-h) - 67px);width:auto;max-width:100%;object-fit:contain}
+.paper[data-large] .paper-image{max-height:none;max-width:none}
+.pin-image.glass{position:fixed;width:32px;height:32px;pointer-events:auto;background:var(--solid);color:var(--ice)}
+.pin-image.glass:hover{background:var(--solid)}
+@media(max-width:500px){
+ .tray{gap:0;padding:3px;justify-content:center}
+ .tray button{font-size:12px;gap:3px;padding-inline:6px}
+ .paper-heading{gap:2px;padding:4px 6px 4px 9px}
+}
+@media(max-width:355px){.tray button svg{display:none}.paper-locate{display:none}}
+.pair-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.pair-start{color:var(--ice)}
+dialog[data-kind=compare]{width:min(690px,calc(100vw - 24px))}
+.diff-view{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.pair-side{min-width:0;--accent:#ffd299;--wash:#fca45525}
+.pair-side.side-1{--accent:#86efd9;--wash:#54ecd31f}
+:host-context(html[data-theme=light]) .pair-side.side-0{--accent:#904009;--wash:#f9880024}
+:host-context(html[data-theme=light]) .pair-side.side-1{--accent:#006758;--wash:#00ae8c1f}
+.pair-side .section{margin:0 4px 7px}
+.pair-state{font-size:12px;color:var(--accent)}
+.pair-side .viewport{min-height:94px;max-height:min(24vh,270px);padding:8px 0}
+.pair-side .equation{padding:13px 21px}
+.pair-side math [data-changed]{color:var(--accent);box-shadow:0 3px 0 -1px var(--accent)}
+/* Keep a minus distinct from an equals sign and a fraction bar. */
+.pair-side math mo[data-changed],.pair-side math :is(mfrac,msub,msup,msubsup,munder,mover,munderover) [data-changed]{background:var(--wash);box-shadow:none}
+.diff-view[data-ask] math [data-changed]{cursor:pointer}
+.diff-view[data-ask] math [data-changed]:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+.edit-pair{color:var(--muted);font-size:13px}
+.edit-pair summary{cursor:pointer;color:var(--ice);width:fit-content;padding-block:4px;outline-offset:3px}
+.pair-label{display:block;margin-top:10px}
+textarea.pair-code{display:block;margin-top:5px;min-height:58px;font-size:13px}
+.pair-side .math-error{padding-inline:16px}
+@media(max-width:420px){.pair-actions{gap:2px}.pair-actions button{gap:5px;padding-inline:9px}.pair-side .viewport{min-height:74px}.pair-state{font-size:11px}}
+@media(max-height:540px){.pair-side .viewport{min-height:58px}.diff-view{gap:8px}}
+@media(forced-colors:active){.pair-side math [data-changed]{color:Highlight;text-decoration:underline}}

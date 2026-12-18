@@ -153,19 +153,49 @@ function makeSidebar(shell,api){
  }
  const profileWatch=new MutationObserver(()=>{if(session&&accountLabel(session.node)!==session.identity)sync()})
  const accountLabel=n=>(n.getAttribute('aria-label')||'')+'|'+n.textContent.slice(0,128)
+ // Codex unmounts the entire sidebar at narrow widths. We may retain a
+ // visible local math preview or reading pane only for the identical editor.
+ // This never reuses the old account token, navigation cache or transfers.
+ let folded=null,narrowUntil=0
+ window.addEventListener('resize',()=>{
+   if(innerWidth<=820)narrowUntil=performance.now()+1600
+   if(!rail?.isConnected||innerWidth<=820)schedule()
+ },{signal})
+ function localEditor(){
+   if(!api.id)return null
+   const list=[...shell.querySelectorAll('[data-composer-placement=thread] .ProseMirror[data-codex-composer=true]')]
+     .filter(n=>n.offsetWidth&&!n.closest('[data-app-shell-active-page=false],[inert],[hidden],[aria-hidden=true]'))
+   if(list.length!==1)return null
+   const parent=list[0].closest('.thread-scroll-container,[data-app-action-timeline-scroll],[data-app-shell-active-page=true]')
+   const id=parent?.querySelector('[data-response-update-thread]')?.getAttribute('data-response-update-thread')
+   return id?.replace(/^local:/,'').toLowerCase()===api.id?list[0]:null
+ }
  function accountGuard(){
    // Opposite-mode shortcuts are scoped to this window and this account
    // control. A replaced control or changed account invalidates the cache.
    const account=rail?.querySelector('[data-testid=accounts-profile-button],[data-testid=profile-button],[data-app-action-sidebar-profile],[data-app-action-sidebar-account],button[aria-label*="账户菜单"],button[aria-label*="Account menu" i]')||
     shell.querySelector('[data-sidebar-navigation-root] button[aria-haspopup=menu]:is([aria-label*="个人资料菜单"],[aria-label*="profile menu" i],[aria-label*="個人資料選單"])')
    const identity=account?accountLabel(account):''
+   if(!account&&!session){
+     if(folded&&(folded.id!==api.id||!folded.editor.isConnected))folded=null
+     return
+   }
    if(!account||session?.node!==account||session?.identity!==identity){
-     if(session){
-       cancel();feedback='';filter='all';api.desk.accountChanged?.();api.resetClippings?.()
+     const before=session
+     let editor=null
+     if(before&&!account&&!rail&&(innerWidth<=820||performance.now()<narrowUntil)){
+       editor=localEditor()
+       folded=editor?{editor,id:api.id,identity:before.identity}:null
+     }else{
+       if(!before&&account&&folded&&folded.id===api.id&&identity===folded.identity&&localEditor()===folded.editor)
+         editor=folded.editor
+       folded=null
      }
+     if(before){cancel();feedback='';filter='all';api.desk.accountChanged?.()}
      profileWatch.disconnect()
      seen.clear();session=account?{node:account,identity,token:Symbol()}:null
      if(account)profileWatch.observe(account,{attributes:true,attributeFilter:['aria-label'],characterData:true,childList:true,subtree:true})
+     if(before||editor)api.resetClippings?.(editor?{editor,address:'Codex|'+api.id,account:session?.token}:null)
    }
  }
  function remember(list){
@@ -314,5 +344,5 @@ function makeSidebar(shell,api){
    },open(id){
      const target=rows(rail).find(v=>v.id===id&&v.hit)
      return !!target&&nativeOpen(target)
-   },destroy(){stop.abort();observer.disconnect();profileWatch.disconnect();session=null;clearTimeout(timer);clear()}}
+   },destroy(){stop.abort();observer.disconnect();profileWatch.disconnect();session=folded=null;clearTimeout(timer);clear()}}
 }

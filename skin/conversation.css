@@ -85,3 +85,6 @@
 html[data-lumi-math] :is([data-markdown-text-style=assistant-message],[data-user-message-bubble],[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response]) :is(.katex,.katex-error,math):not(a *,button *){
  cursor:zoom-in
 }
+html[data-lumi] [data-request-input-activity-root][style*="--lumi-reserve"]{
+  padding-top:var(--lumi-reserve)!important;box-sizing:border-box!important
+}

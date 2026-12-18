@@ -91,6 +91,17 @@ function makeNotation(ui,source){
  const latex=button('复制 LaTeX','copy',()=>copy(field.value.trim(),latex),'primary')
  const originalCopy=button('复制原文',null,()=>copy(raw,originalCopy))
  const question=button('追问公式','ask',()=>ask('\\['+field.value.trim()+'\\]'))
+ const pairActions=clipEl('div','pair-actions')
+ if(ui.compare){
+   const {previous,start,hold}=ui.compare
+   pairActions.append(
+     button(previous?'与上一步对照':'输入另一式','compare',()=>start(field.value.trim()),'pair-start'),
+     button('设为上一步','pin',()=>hold(field.value.trim()),'quiet pair-hold'))
+ }
+ function blockQuestions(flag){
+   question.disabled=flag
+   for(const control of pairActions.children)control.disabled=flag
+ }
  function draw(){
    clearTimeout(rendering)
    clean=source.known!==false||modified
@@ -99,17 +110,19 @@ function makeNotation(ui,source){
    warn.textContent=error;warn.hidden=!error;zone.hidden=!!error
    field.setAttribute('aria-invalid',String(!!error))
    latex.disabled=!clean||!field.value.trim()
-   question.disabled=!!error
+   blockQuestions(!!error)
    restore.disabled=field.value===original.tex&&!modified
    hint.textContent=original.extra?'只试排第一个完整公式。复制原文会保留选中的其余文字。':'可直接修改源码试排，原回复保持不变。'
    set(scale.valueAsNumber)
  }
  field.addEventListener('input',e=>{
-    modified=true;clearTimeout(rendering);question.disabled=true
+    modified=true;clearTimeout(rendering);blockQuestions(true)
     if(!e.isComposing)rendering=setTimeout(draw,140)
  })
  field.addEventListener('compositionend',()=>{clearTimeout(rendering);rendering=setTimeout(draw,110)})
- inner.append(view,zoom,sub,field,hint)
+ inner.append(view,zoom)
+ if(ui.compare)inner.append(pairActions)
+ inner.append(sub,field,hint)
  if(ask)bar.append(question)
  footer.append(originalCopy,latex)
  draw()

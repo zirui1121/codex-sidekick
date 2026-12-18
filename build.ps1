@@ -16,7 +16,7 @@ foreach($f in @('marketplace','skin')){
 }
 $sub=Join-Path $stage 'client'
 [IO.Directory]::CreateDirectory($sub) | Out-Null
-foreach($f in @('books.cjs','limits.cjs','paint.cjs','desktop.cjs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "client\$f") -Destination $sub}
+foreach($f in @('books.cjs','limits.cjs','turns.cjs','paint.cjs','desktop.cjs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "client\$f") -Destination $sub}
 foreach($f in Get-ChildItem -LiteralPath $stage -Recurse -File -Force){
     if($f.Extension -in '.js','.cjs'){ & node --check $f.FullName; if($LASTEXITCODE){throw "JS check failed for $f"} }
     if($f.Extension -eq '.py'){ & python -I -B -c 'import ast,pathlib,sys; ast.parse(pathlib.Path(sys.argv[1]).read_bytes())' $f.FullName; if($LASTEXITCODE){throw "Python check failed for $f"} }
