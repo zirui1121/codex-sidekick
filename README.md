@@ -1,4 +1,4 @@
-# 流光 3.0 · Codex 原生界面增强源码
+# 流光 3.1 · Codex 原生界面增强源码
 
 [使用说明](Lumi-使用说明.md) 与 [验证记录](Lumi-验证记录.md) 面向使用者。验证记录中的录屏和截图位于交付目录，另行提供。在 Windows x64 上构建。所有运行时代码都在本压缩包内，无需安装 npm 包或 Python 第三方包。
 
@@ -24,12 +24,15 @@ python -I -B .\tests\source.py .\release\Lumi-Source.zip
 
 ## 集成测试
 
-先完成一次构建，再运行以下两条。各自使用独立的临时 Codex 主目录、快捷方式位置、模拟本地应用数据目录及测试版安装器。真实 Codex CLI 负责测试目录里的插件注册和配色读写。不要在安装器正在执行时同时运行两个集成测试。生成的临时档案保存在 `lab` 中，源码打包时自动排除。
+先完成一次构建，再运行以下三条。各自使用独立的临时 Codex 主目录、快捷方式位置、模拟本地应用数据目录及测试版安装器。真实 Codex CLI 负责测试目录里的插件注册和配色读写。不要在安装器正在执行时同时运行两个集成测试。生成的临时档案保存在 `lab` 中，源码打包时自动排除。
 
 ```powershell
 python -B -X utf8 .\tests\package.py
 python -B -X utf8 .\tests\package.py --busy
+python -B -X utf8 .\tests\package.py --active
 ```
+
+`--active` 在临时配置内使用独立的模拟托盘进程，验证 3.0 已运行时的外观文件更新、文件锁冲突回滚和真实插件设置不变。该分支只在运行组件兼容且已由安装器管理时更新脚本，进程内旧版会保留到自然退出。
 
 `--busy` 模拟 2.x 存在未保存的草稿，验证首次迁移保留旧版、旧版退出后下一次升级清理残留以及卸载还原。`check_bridge.py` 只供已经安装 3.0 的用户核对实际插件，会在终端打印最近 7 天的本机汇总。
 
@@ -42,12 +45,16 @@ python -B -X utf8 .\tests\package.py --busy
 | `client/paint.cjs`、`skin/bundle.cjs` | 通过继承的调试管道匹配主页面，在隔离世界中加载固定的展示逻辑，筛选传入页面的本地统计字段 |
 | `skin/runtime.js`、`skin/shell.css` | 识别当前可见的主页和对话、清理隐藏页、布置主界面、支持暂停与恢复 |
 | `skin/editor.js` | 读取原生编辑器选区的几何位置，在组字和提交期间平滑移动辅助光标，提供可拖动上沿 |
-| `skin/light.js`、`skin/abyss.webp` | 使用单个 WebGL2 画布按需计算背景折射和高光。`skin/panel.jpg` 仅作示例图片 |
-| `skin/panel.js`、`skin/panel.css` | 在 Shadow DOM 中展示趋势、模型、活跃及会话指标 |
+| `skin/reading.js` | 仅为当前 UUID 对应的原生回复 Markdown 覆盖字号和间距。宿主将单独字号写入 `native-reading.json`，恢复 100% 时移除这条偏好 |
+| `skin/edge.js` | 复用一个不可交互的描边元素，指针靠近时匹配圆角和位置，离开后淡出 |
+| `skin/light.js`、`skin/abyss.webp` | 使用单个限帧 WebGL2 画布计算两组波形、背景折射和高光，复用玻璃区域几何信息。失焦或隐藏时停止连续渲染。`skin/panel.jpg` 仅作示例图片 |
+| `skin/panel.js`、`skin/panel.css` | 在 Shadow DOM 内展示统计面板、亮度、高光、流速、开关与独立的 Aa 控件 |
 | `stats/stats.py`、`watch.py` | 从本机事件日志制作增量索引，保留未写完的行供下次读取。随展示进程退出 |
 | `bridge.py`、`marketplace` | 本地插件只提供 `lumi_summary` 和 `lumi_open`。分别用于返回汇总和请求定位原界面 |
 | `client/native_theme.py`、`client/transport.py` | 通过 Codex 的本地配置接口备份、应用与恢复深色配色 |
 | `setup/Setup.cs` | 检查依赖和安装目录、迁移旧版、注册本地插件与桌面快捷方式、卸载及恢复 |
+
+本次外观与安装器版本为 3.1.0，保持 3.0.0 托盘程序与 MCP 接口。桌面启动后 `native-status.json` 会报告运行中的外观版本。安装器可以在完全退出时重装，也可在 3.0 正运行且依赖一致的情况下只替换本地界面文件。操作前核对程序归属、目录与宿主版本，逐项替换，遇到锁定文件时回滚。
 
 流光需要一个具备页面执行能力的本机进程间管道。发布代码没有本地 HTTP 调试服务、远程页面脚本入口、录屏功能或管理对话的 RPC。修改展示层时，保留主页面和窗口校验、指令白名单、选区及减少动态效果下的系统光标回退。检查安装包时可使用交付目录的 `SHA256SUMS.txt` 对照。
 

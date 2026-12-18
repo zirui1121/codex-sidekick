@@ -2,11 +2,16 @@
 const fs=require('node:fs'),path=require('node:path')
 const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8')
 const key='__lumiNativeStyle3'
-const scripts=['editor.js','light.js','panel.js','runtime.js'].map(read).join('\n;\n')
+const scripts=['editor.js','light.js','edge.js','reading.js','panel.js','runtime.js'].map(read).join('\n;\n')
 const assets={css:read('shell.css'),panel:read('panel.css'),art:'data:image/webp;base64,'+fs.readFileSync(path.join(__dirname,'abyss.webp')).toString('base64')}
+const threadId=s=>typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s)
+const percent=(n,min,max,standard)=>Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):standard
+const typeSize=n=>percent(Math.round(n/5)*5,80,160,100)
 function options(p){
  return {period:['7','30','all'].includes(p?.period)?p.period:'7',height:Number.isFinite(p?.height)?Math.max(0,Math.min(Math.round(p.height),540)):0,
-   compact:p?.compact===true,smooth:p?.smooth!==false,eco:p?.eco===true}
+   compact:p?.compact===true,smooth:p?.smooth!==false,eco:p?.eco===true,
+   brightness:percent(p?.brightness,45,145,90),highlights:percent(p?.highlights,0,200,130),
+   flow:percent(p?.flow,0,200,100),spectrum:p?.spectrum!==false}
 }
 const check='location.origin==="app://-" && location.pathname==="/index.html" && self===top && document.documentElement.getAttribute("data-codex-window-type")==="electron" && !!document.querySelector(".shell-debug-panel-margins")'
 const state='globalThis.'+key+'?.state()'
@@ -16,6 +21,11 @@ function init(prefs){
 }
 function packet(data,revision){
  return 'globalThis.'+key+'?.deliver('+quote(data)+','+Number(revision)+')'
+}
+function reading(id,pct,ack){
+ if(id!==''&&!threadId(id))throw Error('Invalid thread')
+ const accepted=ack.filter(a=>Array.isArray(a)&&threadId(a[0])&&Number.isFinite(a[1])).slice(0,50).map(a=>[a[0],typeSize(a[1])])
+ return 'globalThis.'+key+'?.reading('+quote(id)+','+typeSize(pct)+','+quote(accepted)+')'
 }
 function action(name){
  if(!['show','pause','dashboard','editor'].includes(name))throw Error('Unknown view')
@@ -40,4 +50,4 @@ function select(raw,id,stats){
  const thread=src?Object.fromEntries(['input','cached','total','context','window','tps'].map(k=>[k,Number.isFinite(src[k])?src[k]:null])):null
  return {...stats,thread}
 }
-module.exports={init,check,state,packet,action,options,summarize,select}
+module.exports={reading,threadId,typeSize,init,check,state,packet,action,options,summarize,select}

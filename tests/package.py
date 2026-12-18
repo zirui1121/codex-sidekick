@@ -85,6 +85,70 @@ assert not (profile/'CodexLumi/native/service.py').exists()
 assert setting()['appearanceDarkChromeTheme']==json.loads((root/'client/theme.json').read_bytes())
 (data/'glass-options.json').write_text('{"simple":true}',encoding='utf-8')
 assert (home/'plugins/cache/lumi-local/codex-lumi/3.0.0/.mcp.json').is_file()
+if '--active' in sys.argv:
+    import time
+    # No communication with an already running production host. Test the live
+    # branch with a disposable process in this test's private install tree.
+    target=profile/'CodexLumi/native'
+    assert target.resolve().is_relative_to(test.resolve()) and not legacy
+    src=test/'Session.cs'
+    src.write_text('''using System;
+using System.IO;
+using System.Threading;
+using System.Reflection;
+[assembly: AssemblyVersion("3.0.0.0")]
+class Session {
+ static void Main(string[] a) {
+   if(a.Length>0)return;
+   var until=DateTime.UtcNow.AddSeconds(90);
+   if(File.Exists("lock")){
+     using(var f=File.OpenRead(@"client\\desktop.cjs")){
+       File.WriteAllText("ready","1");
+       while(!File.Exists("release")&&DateTime.UtcNow<until)Thread.Sleep(65);
+     }
+   }
+   File.WriteAllText("ok","1");
+   while(!File.Exists("finished")&&DateTime.UtcNow<until)Thread.Sleep(65);
+ }
+}''', encoding='utf-8')
+    csc=P(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    subprocess.run([str(csc),'/nologo','/target:winexe','/out:'+str(target/'Lumi.exe'),str(src)],check=True)
+    oldFiles=['skin/runtime.js','skin/shell.css','skin/light.js','client/paint.cjs','client/desktop.cjs']
+    for name in oldFiles:
+        (target/name).write_text('/* v3.0 '+name+' */',encoding='ascii')
+    (target/'skin/reading.js').rename(test/'withheld-reading.js')
+    def snapshot():
+        return {str(n.relative_to(target)):n.read_bytes() for n in target.rglob('*') if n.is_file() and n.suffix in ('.js','.cjs','.css','.py','.exe')}
+    original=snapshot()
+    prefs=data/'native/native-options.json'
+    prefs.write_text('{"period":"30","height":175,"eco":false}',encoding='ascii')
+    configBefore=config.read_bytes()
+    (target/'lock').touch()
+    fake=subprocess.Popen([str(target/'Lumi.exe')],cwd=target,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
+    def marker(name):
+        for _ in range(100):
+            if (target/name).exists():return
+            time.sleep(.07)
+        raise AssertionError('fake process did not signal '+name)
+    try:
+        marker('ready')
+        fail=subprocess.run([str(out),'/silent','/install'],cwd=test,env=env,timeout=40)
+        assert fail.returncode!=0 and fake.poll() is None
+        assert snapshot()==original and configBefore==config.read_bytes()
+        print('PASS locked view update rolled back, no host interruption',flush=True)
+        (target/'release').touch()
+        marker('ok')
+        run('/install')
+        assert fake.poll() is None
+        assert configBefore==config.read_bytes() and json.loads(prefs.read_bytes())['height']==175
+        assert 'Updated view only for next launch' in (profile/'CodexLumi-setup.log').read_text('utf-8')
+        for name in oldFiles+['skin/reading.js']:
+            assert (target/name).read_bytes()==(repo/name).read_bytes()
+        print('PASS running 3.x process preserved and settings unchanged',flush=True)
+    finally:
+        (target/'release').touch()
+        (target/'finished').touch()
+        fake.wait(timeout=8)
 run('/install')
 assert (data/'glass-options.json').is_file()
 if legacy: assert not app.exists()

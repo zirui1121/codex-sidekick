@@ -9,10 +9,18 @@ function installSkin(assets,prefs){
  const reduced=()=>media.some(q=>q.matches)||doc.dataset.reducedMotion==='true'
  const activePage='[data-app-shell-active-page="true"]'
  const findRoot='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home])'
- let binding=null,layoutNode=null,placement='',surface=null,light=null,hub=null,id='',lastData=null
+ let binding=null,layoutNode=null,placement='',surface=null,light=null,edge=null,rail=null,hub=null,id='',lastData=null
  let enabled=false,done=false,raf=0,prefRev=0,mountTimer=0,routeRev=0,lastMatch=null
- const ui={prefs,reduced,apply,layout,
-   save(next){Object.assign(prefs,next);prefRev++}
+ const reading=makeReading(()=>hub?.readSync())
+ const ui={prefs,reduced,apply,layout,reading,
+   boxes(){return {hub,compose:surface,rail}},
+   pointer(x,y){light?.pointer(x,y)},
+   clearEdge(){edge?.clear()},
+   save(next){
+     Object.assign(prefs,next);prefRev++
+     if('brightness' in next||'highlights' in next||'flow' in next)light?.tune(prefs)
+     if('highlights' in next||'spectrum' in next)edge?.sync()
+   }
  }
  function sanitize(x){
    const s=String(x||'').replace(/^local:/,'')
@@ -34,11 +42,11 @@ function installSkin(assets,prefs){
  function identify(){
    const key=identity()
    if(key===id)return
-   id=key;routeRev++
+   id=key;routeRev++;reading.select(id)
    if(lastData){lastData={...lastData,thread:null};hub?.push(lastData)}
  }
  function detach(){
-   sizes.disconnect()
+   sizes.disconnect();reading.select('');edge?.clear()
    if(layoutNode){layoutNode.removeAttribute('data-lumi-layout');layoutNode.removeAttribute('data-lumi-tight')}
    layoutNode=null;surface=null;placement='';id='';lastMatch=null;routeRev++
    binding?.destroy();binding=null;hub?.destroy();hub=null
@@ -47,9 +55,10 @@ function installSkin(assets,prefs){
    if(!enabled)return
    const eco=prefs.eco||reduced()
    doc.toggleAttribute('data-lumi-eco',eco)
-   binding?.sync();hub?.sync()
+   binding?.sync();hub?.sync();edge?.sync()
+   rail=shell.querySelector('.sidebar-foreground')
    light?.update(!eco&&doc.dataset.theme==='dark',[
-     [shell.querySelector('.sidebar-foreground'),'rail',14],
+     [rail,'rail',14],
      [hub?.big&&hub.host,'panel',25],
      [surface,'compose',21]
    ])
@@ -136,7 +145,9 @@ function installSkin(assets,prefs){
    doc.dataset.lumi='3'
    shell.style.setProperty('--lumi-art','url("'+assets.art+'")')
    document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet]
-   light=glassLayer(shell,assets.art)
+   reading.mount()
+   light=glassLayer(shell,assets.art);light.tune(prefs)
+   edge=makeEdge(shell,ui)
    changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active']})
    look.observe(doc,{attributes:true,attributeFilter:['data-reduced-motion','data-theme']})
    probe();if(!binding)apply()
@@ -144,7 +155,7 @@ function installSkin(assets,prefs){
  function reset(){
    enabled=false;clearTimeout(mountTimer);mountTimer=0;cancelAnimationFrame(raf);raf=0
    changes.disconnect();look.disconnect()
-   detach();light?.destroy();light=null
+   detach();reading.unmount();edge?.destroy();edge=null;light?.destroy();light=null;rail=null
    doc.removeAttribute('data-lumi');doc.removeAttribute('data-lumi-eco')
    shell.style.removeProperty('--lumi-art')
    document.adoptedStyleSheets=document.adoptedStyleSheets.filter(t=>t!==sheet)
@@ -157,6 +168,7 @@ function installSkin(assets,prefs){
      }else if(!document.hidden)soon()
    }
    return {id,place:placement,revision:routeRev,options:prefRev,prefs:{...prefs},active:enabled,
+     textSize:reading.size,fontChanges:reading.changes,editing:!!hub?.editing,
      visible:!document.hidden,front:document.hasFocus(),optics:!!light?.ready}
  }
  function deliver(data,revision){
@@ -182,5 +194,5 @@ function installSkin(assets,prefs){
  for(const q of media)q.addEventListener('change',apply,{signal})
  window.addEventListener('pagehide',dispose,{signal,once:true})
  try{engage()}catch(err){dispose();throw err}
- return Object.freeze({state,deliver,action,dispose})
+ return Object.freeze({state,deliver,reading:reading.receive,action,dispose})
 }

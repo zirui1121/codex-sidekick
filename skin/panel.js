@@ -18,6 +18,8 @@ function makePanel(placement,base,api,panelCss){
    active:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2',
    settings:'M4 7h6m4 0h6M4 17h11m4 0h1M8 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Zm6 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z',
    collapse:'m6 15 6-6 6 6',show:'m6 9 6 6 6-6',close:'M6 6l12 12M6 18 18 6',
+   back:'M15 5 8 12l7 7',reset:'M4 11a8 8 0 1 1 1.95 6.2M4 5v6h6',
+   minus:'M5 12h14',plus:'M5 12h14M12 5v14',
    stats:'M4 19V9M10 19V5M16 19v-7M22 19V3'
  }
  let active='overview',period=api.prefs.period,snapshot=null,condensed=false,finger='',lastPlot='',hover=0,alive=true
@@ -186,37 +188,150 @@ function makePanel(placement,base,api,panelCss){
       slot.append(ks)
    }
  }
- function settings(){
-   for(const [k,t,desc] of [['eco','轻量模式','停用折射和背景模糊'],['smooth','平滑光标','包含中文组字'],['height','输入框高度','也可双击上沿恢复']]){
-     const row=node('div','opt'),label=node('span','',t)
-     label.append(node('small','',desc))
-     const b=button(t,null,()=>{
-       const v=k==='height'?0:!api.prefs[k]
-       api.save({[k]:v});api.apply()
-       if(k!=='height')b.setAttribute('aria-checked',String(v))
-       else b.textContent='已恢复'
-     },'')
-     if(k==='height')b.textContent='恢复自动'
-     else{b.setAttribute('role','switch');b.setAttribute('aria-checked',String(api.prefs[k]))}
-     row.append(label,b);slot.append(row)
+ function range(name,key,min,max,step,onChange){
+   const e=node('input','range')
+   e.type='range';e.min=String(min);e.max=String(max);e.step=String(step)
+   e.dataset.control=key;e.setAttribute('aria-label',name)
+   e.sync=n=>{
+     if(e.valueAsNumber!==n)e.value=String(n)
+     e.style.setProperty('--fill',(n-min)/(max-min)*100+'%')
+     e.setAttribute('aria-valuetext',key==='flow'&&!n?'关闭':n+'%')
    }
-   slot.append(node('div','notice','仅统计本机日志。套餐额度请在原生账户菜单查看。'))
+   e.addEventListener('input',()=>onChange(e.valueAsNumber))
+   e.addEventListener('keydown',ev=>{
+     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(ev.key))ev.stopPropagation()
+   })
+   return e
  }
+ function settings(){
+   const grid=node('div','tuning'),visual=node('div','visual'),switches=node('div','switches')
+   const pref=api.prefs
+   for(const [key,label,min,max] of [['brightness','背景亮度',45,145],['highlights','高光强度',0,200],['flow','流动速度',0,200]]){
+     const row=node('div','tune '+key),caption=node('div','caption'),num=node('output')
+     caption.append(node('span','',label),num)
+     const slider=range(label,key,min,max,5,n=>{
+       api.save({[key]:n});update()
+     })
+     function update(){
+       slider.sync(pref[key])
+       const paused=key==='flow'&&(api.reduced()||pref.eco)
+       slider.disabled=paused
+       num.textContent=paused?'已暂停':(key==='flow'&&pref[key]===0?'关闭':pref[key]+'%')
+       row.title=paused?(pref.eco?'关闭轻量模式可恢复流动':'系统已开启减少动态效果或透明度'):'拖动调整'+label+'，双击滑轨还原'
+     }
+     slider.addEventListener('dblclick',()=>{api.save({[key]:defaults[key]});update()})
+     row.sync=update
+     row.append(caption,slider);visual.append(row)
+     update()
+   }
+   for(const [key,label,desc] of [
+     ['spectrum','炫彩描边','鼠标靠近时沿边缘亮起'],
+     ['eco','轻量模式','暂停背景流动、折射与模糊'],
+     ['smooth','平滑光标','包含中文组字'],
+     ['height','输入框高度','双击输入框上沿也可恢复']
+   ]){
+     const row=node('div','opt'),title=node('span','',label)
+     if(key==='spectrum')title.append(node('i','prism'))
+     row.title=desc
+     const b=button(label,null,()=>{
+       const v=key==='height'?0:!pref[key]
+       api.save({[key]:v})
+       if(key!=='spectrum')api.apply()
+       if(key!=='height')b.setAttribute('aria-checked',String(v))
+       else b.textContent='已恢复'
+       if(key==='eco')visual.querySelector('.flow').sync()
+     },'')
+     b.dataset.control=key;b.title=desc
+     if(key==='height'){b.textContent='恢复自动';b.setAttribute('aria-label','恢复输入框自动高度')}
+     else{b.setAttribute('role','switch');b.setAttribute('aria-checked',String(pref[key]))}
+     row.append(title,b);switches.append(row)
+   }
+   grid.append(visual,switches)
+   slot.append(grid)
+ }
+ const defaults={brightness:90,highlights:130,flow:100,spectrum:true}
+ function editTheme(){
+   active=active==='options'?'overview':'options'
+   api.clearEdge();paint(true)
+   if(popup.matches(':popover-open'))position()
+ }
+ const back=button('返回统计','back',editTheme,'back')
+ back.append(node('span','','外观与输入'))
+ const restore=button('还原背景亮度、高光、流动和描边','reset',()=>{
+   api.save(defaults)
+   paint();restore.focus({preventScroll:true})
+ },'restore')
+ restore.append(node('span','','还原外观'))
  const tabs=seg([['overview','概览'],['model','模型'],['days','活跃']],'统计内容',id=>{active=id;paint(true)},'tabs')
  const terms=seg([['7','7 天'],['30','30 天'],['all','全部']],'统计范围',id=>{period=id;api.save({period});if(active==='options')active='overview';paint(true)},'period')
- const options=button('流光设置','settings',()=>{active=active==='options'?'overview':'options';paint(true)})
+ const options=button('流光设置','settings',editTheme)
  const group=node('div','group')
  const close=button(home?'收起用量':'关闭用量',home?'collapse':'close',()=>{
    if(!home||popup.matches(':popover-open')){popup.hidePopover();return}
    api.save({compact:true});refresh(true);api.layout()
  })
- group.append(terms,options,close)
- head.append(tabs,group);card.append(head,slot,alert);popup.setAttribute('popover','auto')
+ group.append(terms,options,restore,close)
+ head.append(tabs,back,group);card.append(head,slot,alert);popup.setAttribute('popover','auto')
  popup.setAttribute('aria-label','本机用量面板');popup.setAttribute('role','dialog')
  shadow.append(wrap,popup)
  const metric=button('查看本机用量详情',null,()=>toggle(),'')
  metric.setAttribute('aria-expanded','false')
  meter.append(metric)
+ const shortcuts=node('div','tools')
+ const typeButton=button('当前对话字号',null,toggleType,'type-button')
+ typeButton.append(node('span','','A'),node('span','','a'))
+ typeButton.setAttribute('aria-haspopup','dialog');typeButton.setAttribute('aria-expanded','false')
+ const gear=button('调整外观与输入','settings',()=>{
+   if(popup.matches(':popover-open')&&active==='options'){popup.hidePopover();return}
+   active='options';api.clearEdge()
+   if(popup.matches(':popover-open')){paint(true);position()}else open()
+ },'appearance')
+ gear.setAttribute('aria-haspopup','dialog')
+ const typePop=node('div','type-popup')
+ typePop.setAttribute('popover','auto');typePop.setAttribute('role','dialog')
+ typePop.setAttribute('aria-label','当前对话字号')
+ const typeCard=node('section','type-card')
+ const typeHead=node('div','type-head'),typeValue=node('output','type-value')
+ const restoreSize=button('恢复当前对话原始字号','reset',()=>api.reading.change(100),'size-reset')
+ restoreSize.append(node('span','','还原'))
+ typeHead.append(node('strong','','当前对话字号'),typeValue,restoreSize)
+ const rowSize=node('div','size-row')
+ const smaller=button('减小回复字号','minus',()=>api.reading.change(api.reading.size-5),'step')
+ const larger=button('增大回复字号','plus',()=>api.reading.change(api.reading.size+5),'step')
+ const font=range('当前对话回复字号','textSize',80,160,5,n=>api.reading.change(n))
+ font.addEventListener('dblclick',()=>api.reading.change(100))
+ rowSize.append(smaller,font,larger)
+ const footSize=node('div','type-foot','仅缩放本对话的回复正文')
+ typeCard.append(typeHead,rowSize,footSize)
+ typePop.append(typeCard)
+ if(!home){
+   shortcuts.append(typeButton,gear)
+   meter.append(shortcuts)
+   shadow.append(typePop)
+ }
+ function readSync(){
+   if(home)return
+   const n=api.reading.size,allowed=api.reading.available
+   font.sync(n)
+   smaller.disabled=!allowed||n<=80;larger.disabled=!allowed||n>=160
+   font.disabled=!allowed;restoreSize.disabled=!allowed||n===100
+   typeButton.toggleAttribute('data-adjusted',n!==100&&allowed)
+   typeButton.title=allowed?'当前对话字号 · '+n+'%':'当前对话字号'
+   typeValue.textContent=allowed?n+'%':'—'
+   footSize.textContent=allowed?'仅缩放本对话的回复正文':'等待本地对话载入'
+ }
+ function toggleType(){
+   if(typePop.matches(':popover-open')){typePop.hidePopover();return}
+   api.clearEdge()
+   if(popup.matches(':popover-open'))popup.hidePopover()
+   readSync();typePop.showPopover();position()
+   font.focus({preventScroll:true})
+ }
+ typePop.addEventListener('toggle',()=>{
+   typeButton.setAttribute('aria-expanded',String(typePop.matches(':popover-open')))
+   api.clearEdge()
+ })
+ readSync()
  const part=(ic,title,number,tip,extra)=>{
     const p=node('span','part');p.title=tip
     const lab=node('span','label',title);p.append(icon(ic))
@@ -243,7 +358,12 @@ function makePanel(placement,base,api,panelCss){
  }
  function paint(transition=false){
    const p=snapshot?.periods?.[period]
-   options.setAttribute('aria-pressed',String(active==='options'))
+   const editing=active==='options'
+   options.setAttribute('aria-pressed',String(editing))
+   card.toggleAttribute('data-settings',editing)
+   gear.setAttribute('aria-expanded',String(editing&&popup.matches(':popover-open')))
+   back.hidden=restore.hidden=!editing
+   tabs.hidden=terms.hidden=options.hidden=editing
    tabs.sync(active==='options'?'overview':active);terms.sync(period)
    slot.replaceChildren()
    if(active==='options')settings()
@@ -258,6 +378,14 @@ function makePanel(placement,base,api,panelCss){
    api.layout()
  }
  function position(){
+   if(typePop.matches(':popover-open')){
+     const r=typeButton.getBoundingClientRect(),box=host.getBoundingClientRect()
+     const w=typePop.offsetWidth,h=typePop.offsetHeight
+     const left=Math.max(10,Math.min(innerWidth-w-10,box.right-w,r.right-w*.66))
+     const bottom=Math.min(innerHeight-h-10,innerHeight-r.top+10)
+     typePop.style.setProperty('--left',Math.round(left)+'px')
+     typePop.style.setProperty('--bottom',Math.max(10,Math.round(bottom))+'px')
+   }
    if(!popup.matches(':popover-open'))return
    const box=host.getBoundingClientRect(),w=popup.offsetWidth
    const l=Math.max(12,Math.min(innerWidth-w-12,box.left+(box.width-w)/2))
@@ -277,9 +405,16 @@ function makePanel(placement,base,api,panelCss){
    popup.showPopover();position();metric.setAttribute('aria-expanded','true')
    close.title='关闭用量';close.setAttribute('aria-label',close.title)
  }
- function toggle(){if(popup.matches(':popover-open'))popup.hidePopover();else open()}
+ function toggle(){
+   if(active==='options'){
+     active='overview'
+     if(popup.matches(':popover-open')){paint(true);position();return}
+   }
+   if(popup.matches(':popover-open'))popup.hidePopover();else open()
+ }
  function refresh(force=false){
    host.toggleAttribute('data-eco',api.prefs.eco||api.reduced())
+   slot.querySelector('.flow')?.sync?.()
    const now=home?(condensed||api.prefs.compact?'mini':'home'):'meter'
    if(finger!==now||force){
      finger=now
@@ -289,7 +424,31 @@ function makePanel(placement,base,api,panelCss){
      meterData()
    }
  }
- popup.addEventListener('toggle',()=>metric.setAttribute('aria-expanded',String(popup.matches(':popover-open'))))
+ // Auto popovers dismiss between pointerdown and click when a trigger sits
+ // outside the popover. Preserve the press intent so the second click closes.
+ function toggleOnPress(trigger,view,armed){
+   let closing=false
+   trigger.addEventListener('pointerdown',e=>{
+     closing=e.button===0&&view.matches(':popover-open')&&armed()
+   })
+   trigger.addEventListener('pointercancel',()=>{closing=false})
+   trigger.addEventListener('click',e=>{
+     const dismiss=closing&&e.detail>0
+     closing=false
+     if(!dismiss)return
+     e.stopImmediatePropagation()
+     if(view.matches(':popover-open'))view.hidePopover()
+   },true)
+ }
+ toggleOnPress(gear,popup,()=>active==='options')
+ toggleOnPress(metric,popup,()=>active!=='options')
+ toggleOnPress(typeButton,typePop,()=>true)
+ popup.addEventListener('toggle',()=>{
+   const showing=popup.matches(':popover-open')
+   metric.setAttribute('aria-expanded',String(showing))
+   gear.setAttribute('aria-expanded',String(showing&&active==='options'))
+   api.clearEdge()
+ })
  mini.type='button';mini.addEventListener('click',open)
  card.addEventListener('pointermove',e=>{
    if(hover||api.reduced()||api.prefs.eco||e.pointerType==='touch')return
@@ -301,7 +460,9 @@ function makePanel(placement,base,api,panelCss){
    })
  },{passive:true})
  refresh()
- return {host,open,
+ return {host,open,readSync,
+   get editing(){return typePop.matches(':popover-open')||active==='options'&&(popup.matches(':popover-open')||finger==='home')},
+   get frames(){return [card,metric,shortcuts,mini,typeCard]},
    get big(){return home&&finger==='home'},
    fit(maxWidth,tight){
      if(home){
@@ -321,6 +482,7 @@ function makePanel(placement,base,api,panelCss){
    sync(){refresh();if(active==='options')host.toggleAttribute('data-eco',api.prefs.eco||api.reduced())},
    destroy(){
      alive=false;cancelAnimationFrame(hover)
+     if(typePop.matches(':popover-open'))typePop.hidePopover()
      if(popup.matches(':popover-open'))popup.hidePopover()
      host.remove()
    }

@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
 
 internal static class Setup {
     const string Name = "Codex 流光";
@@ -213,7 +213,8 @@ internal static class Setup {
         var mcp=Path.Combine(target,@"marketplace\plugins\codex-lumi\.mcp.json");
         if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp) ||
            !File.Exists(Path.Combine(target,@"client\desktop.cjs")) || !File.Exists(Path.Combine(target,@"skin\bundle.cjs")) ||
-           !File.Exists(Path.Combine(target,@"skin\editor.js")) || !File.Exists(Path.Combine(target,"watch.py")))
+           !File.Exists(Path.Combine(target,@"skin\editor.js")) || !File.Exists(Path.Combine(target,"watch.py")) ||
+           !File.Exists(Path.Combine(target,@"skin\edge.js")) || !File.Exists(Path.Combine(target,@"skin\reading.js")))
             throw new IOException("安装包缺少必要文件。");
         var config=File.ReadAllText(mcp,Utf8);
         if(!config.Contains("__PYTHON__") || !config.Contains("__APP__")) throw new IOException("安装包中的 MCP 配置缺少路径占位符。");
@@ -279,6 +280,63 @@ internal static class Setup {
         var line=Run(python,"-I -B \""+file+"\" "+mode+" \""+Data+"\"",40000);
         Log("Native dark palette " + mode + " " + line);
     }
+    // The 3.x launcher reads the two view directories only at startup. When the
+    // host and plugin are otherwise identical we can leave a running session
+    // untouched and install only the new view for the next normal launch.
+    static bool SameBytes(string a,string b){
+        if(!File.Exists(a)||!File.Exists(b)||new FileInfo(a).Length!=new FileInfo(b).Length)return false;
+        return File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b));
+    }
+    static void UpdateView(string stage,string backup){
+        if(!Owned() || !Same(Path.GetDirectoryName(stage),Root) || !Same(Path.GetDirectoryName(backup),Root)
+           || !Path.GetFileName(stage).StartsWith("stage-") || !Path.GetFileName(backup).StartsWith("old-")
+           || Directory.Exists(backup))throw new IOException("暂存路径无效。");
+        CheckTree(stage);CheckTree(App);
+        var scripts=new List<string>();
+        var expected=FileVersionInfo.GetVersionInfo(Path.Combine(stage,"Lumi.exe")).FileVersion;
+        if(expected!="3.0.0.0"||FileVersionInfo.GetVersionInfo(Exe).FileVersion!=expected)
+            throw new IOException("启动器版本已变化。请保存工作，完全退出 Codex 后重试。");
+        foreach(var file in Directory.EnumerateFiles(stage,"*",SearchOption.AllDirectories)){
+            var rel=file.Substring(stage.Length+1);
+            var to=Path.GetFullPath(Path.Combine(App,rel));
+            if(!to.StartsWith(App+"\\",StringComparison.OrdinalIgnoreCase))throw new IOException("路径异常。");
+            if(rel=="Lumi.exe"||SameBytes(file,to))continue;
+            var dir=Path.GetDirectoryName(rel);
+            var ext=Path.GetExtension(rel);
+            if((dir!="skin"&&dir!="client")||(ext!=".css"&&ext!=".cjs"&&ext!=".js"))
+                throw new IOException("本次更新还需要替换运行组件。请保存工作，完全退出 Codex 后重试。");
+            if(!Directory.Exists(Path.GetDirectoryName(to)))throw new IOException("缺少外观目录，请先退出 Codex 再重新安装。");
+            scripts.Add(rel);
+        }
+        var changed=new List<string>();
+        Directory.CreateDirectory(backup);
+        try{
+            foreach(var rel in scripts.OrderBy(p=>p==@"client\desktop.cjs"?3:p==@"client\paint.cjs"?2:p==@"skin\bundle.cjs"?1:0)){
+                var next=Path.Combine(stage,rel);
+                var to=Path.Combine(App,rel);
+                var previous=Path.Combine(backup,rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(previous));
+                if(File.Exists(to))File.Replace(next,to,previous);
+                else File.Move(next,to);
+                changed.Add(rel);
+            }
+            Log("Updated view only for next launch. "+changed.Count+" files. Active desktop left open.");
+        }catch{
+            bool restored=true;
+            foreach(var rel in Enumerable.Reverse(changed)){
+                try{
+                    var to=Path.Combine(App,rel);
+                    var previous=Path.Combine(backup,rel);
+                    if(File.Exists(previous))File.Replace(previous,to,null);
+                    else File.Move(to,Path.Combine(stage,rel));
+                }catch{restored=false;}
+            }
+            if(restored)BestEffort(delegate{DeleteTree(backup);});
+            else Log("Rollback needs attention. Retained originals at "+backup);
+            throw;
+        }
+        BestEffort(delegate{DeleteTree(backup);});
+    }
     static void Install(bool own,string market,bool plugin) {
         Step("正在检查本机运行环境");
         if(!File.Exists(Alias))throw new IOException("请启用商店版 Codex 的 Windows 应用执行别名 chatgpt-desktop.exe。");
@@ -292,6 +350,11 @@ internal static class Setup {
         try {
             Step("正在准备原生外观组件");
             Extract(stage,python,node);
+            if(own&&plugin&&market==Market&&File.Exists(Exe)&&File.Exists(Link)&&Running(Exe)){
+                Step("正在更新流光 3.1 外观，保留已打开的对话");
+                UpdateView(stage,backup);
+                return;
+            }
             if(own&&File.Exists(Exe))Stop(Exe);
             if(own&&legacy){
                 Step("正在保护旧版流光中未发送的草稿");
@@ -389,11 +452,11 @@ internal static class Setup {
             ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(478,242),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
-            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光" : "安装流光", AutoSize=true, Left=24,Top=19,
+            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光 3.1" : "安装流光 3.1", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
             var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(198,221,249),
                 Text=Uninstall ? "移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。" :
-                     "给原版 Codex 添加深蓝样式、输入增强和本机统计。通过专用快捷方式与进程间调试管道加载，无需网络端口。首次安装备份并更新深色配色。\n\n" + App, AutoEllipsis=true };
+                     "原版 Codex 的深蓝动效、炫彩描边、对话字号和本机统计。专用快捷方式通过本机进程间调试管道加载。首次安装备份并更新深色配色。\n\n" + App, AutoEllipsis=true };
             var progress=new ProgressBar { Visible=false, Left=30,Top=165,Width=418,Height=4,Style=ProgressBarStyle.Marquee };
             Func<string,int,Button> button=delegate(string caption,int left) {
                 var b=new Button {Left=left,Top=187,Height=34,Width=98,Text=caption,FlatStyle=FlatStyle.Flat,
@@ -401,7 +464,7 @@ internal static class Setup {
                 b.FlatAppearance.BorderSize=0;
                 return b;
             };
-            var primary=button(Uninstall ? "确认卸载" : exists ? "重新安装" : "安装",350);
+            var primary=button(Uninstall ? "确认卸载" : exists ? "更新或重装" : "安装",350);
             primary.BackColor=Color.FromArgb(35,105,185);
             var cancel=button("取消",242);
             var uninstall=button("卸载",30);

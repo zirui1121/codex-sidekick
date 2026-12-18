@@ -50,6 +50,37 @@ class Pipe{
    })
  }
 }
+// Kept out of appearance preferences so a second window cannot clobber another
+// thread's size. Only explicit overrides are stored, never a transcript or title.
+class ReadingSizes{
+ constructor(raw,save){
+   this.values=new Map()
+   this.save=save
+   for(const [id,n] of Object.entries(raw||{})){
+     if(skin.threadId(id)&&Number.isFinite(n)&&skin.typeSize(n)!==100)this.values.set(id,skin.typeSize(n))
+   }
+ }
+ get(id){return this.values.get(id)??100}
+ commit(pairs){
+   if(!Array.isArray(pairs)||!pairs.length)return []
+   const values=new Map(this.values),ack=[]
+   let changed=false
+   for(const item of pairs.slice(0,50)){
+     if(!Array.isArray(item)||!skin.threadId(item[0])||!Number.isFinite(item[1]))continue
+     const id=item[0],pct=skin.typeSize(item[1])
+     ack.push([id,pct])
+     if(pct===(values.get(id)??100))continue
+     if(pct===100)values.delete(id)
+     else values.set(id,pct)
+     changed=true
+   }
+   if(changed){
+     try{this.save(Object.fromEntries(values))}catch{return []}
+     this.values=values
+   }
+   return ack
+ }
+}
 class WindowSkin{
  constructor(link,target,parent){
    this.link=link;this.target=target;this.parent=parent
@@ -93,6 +124,11 @@ class WindowSkin{
        this.version=status.options
        this.parent.setOptions(status.prefs)
      }
+     const sizes=this.parent.reading
+     const ack=sizes.commit(status.fontChanges)
+     const pct=sizes.get(status.id)
+     if(ack.length||(!status.fontChanges?.length&&status.id&&status.textSize!==pct))
+       await this.evaluate(skin.reading(status.id,pct,ack))
      if(this.parent.paused){
        if(status.active)await this.action('pause')
        return
@@ -131,6 +167,8 @@ class NativeSkin{
    this.next=0;this.timer=null;this.busy=false;this.ended=false;this.command='';this.paused=false
    this.file=path.join(data,'usage.json');this.settings=path.join(data,'native-options.json')
    this.prefs=skin.options(readJSON(this.settings))
+   const typeFile=path.join(data,'native-reading.json')
+   this.reading=new ReadingSizes(readJSON(typeFile),next=>writeJSON(typeFile,next))
    this.raw=null;this.overview=null;this.stamp='';this.last=''
    this.child.once('exit',()=>this.stop())
  }
@@ -192,6 +230,7 @@ class NativeSkin{
      else if(front){
        this.status(front.status?.optics?'glass':front.status?.prefs?.eco?'eco':'ready')
        if(!front.visible)delay=3450
+       else if(front.status?.editing)delay=220
      }else{this.status('waiting');delay=all.length?850:1300}
      if(this.command)delay=370
    }catch{this.status('retry');delay=2450}
@@ -204,4 +243,4 @@ class NativeSkin{
    this.ended=true;clearTimeout(this.timer);this.windows.clear()
  }
 }
-module.exports={NativeSkin,Pipe,APP_PAGE}
+module.exports={NativeSkin,Pipe,APP_PAGE,ReadingSizes}

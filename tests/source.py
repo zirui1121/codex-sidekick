@@ -28,11 +28,13 @@ setup/build.ps1
 setup/Setup.cs
 skin/abyss.webp
 skin/bundle.cjs
+skin/edge.js
 skin/editor.js
 skin/light.js
 skin/panel.css
 skin/panel.js
 skin/panel.jpg
+skin/reading.js
 skin/runtime.js
 skin/shell.css
 stats/stats.py

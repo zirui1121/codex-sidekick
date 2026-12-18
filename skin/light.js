@@ -1,9 +1,12 @@
-// One event-driven WebGL2 pass. Only the packaged navy artwork is ever sampled.
+// A single capped WebGL2 canvas samples only the packaged navy artwork.
+// Scaled render targets and cached lens boxes keep animation independent of the transcript.
 // Snell refraction is drawn behind chrome. Text and image previews remain native.
 function glassLayer(shell,artURL){
+ const fallback=document.createElement('lumi-backdrop')
+ fallback.setAttribute('aria-hidden','true');shell.prepend(fallback)
  const canvas=document.createElement('canvas')
  canvas.setAttribute('data-lumi-canvas','');canvas.setAttribute('aria-hidden','true');canvas.hidden=true
- shell.prepend(canvas)
+ fallback.after(canvas)
  const vert=`#version 300 es
  precision highp float;
  uniform vec2 viewport;
@@ -19,6 +22,7 @@ function glassLayer(shell,artURL){
  precision highp float;
  in vec2 uvPx;
  uniform vec2 viewport,shift,pointer,texSize;
+ uniform vec3 ocean; // phase, highlight gain and ambient motion weight
  uniform vec4 rect; // top-left, size
  uniform vec4 opt; // radius, tint, roughness, depth
  uniform vec4 tint;
@@ -30,16 +34,38 @@ function glassLayer(shell,artURL){
  vec2 coords(vec2 uv){
     vec2 scale=max(viewport/texSize,vec2(0.));
     vec2 ratio=scale/max(scale.x,scale.y);
-    return (uv/viewport-.5)*ratio*.974+.5 + shift;
+    vec2 v=uv/viewport;
+    float t=ocean.x;
+    // Two long swells travel through the same field used by the glass lenses.
+    float a=sin(4.65*v.x+2.67*v.y-.355*t);
+    float b=sin(3.9*v.y-3.05*v.x+.286*t+a*.48);
+    vec2 wave=vec2(.017*b+.009*a,.024*a+.012*b);
+    return (v-.5)*ratio*.935+.5+shift+wave*ocean.z;
  }
  vec3 capture(vec2 coord,float lod){
     vec3 col=textureLod(scene,coord,lod).rgb;
-    return col*light.x;
+    float lum=dot(col,vec3(.2126,.7152,.0722));
+    float deep=smoothstep(.103,.322,lum);
+    float bright=smoothstep(.202,.49,lum);
+    vec3 abyss=col*vec3(.45,.49,.61)+vec3(.002,.004,.012);
+    vec3 lit=col*(.87+.28*ocean.y);
+    float phase=coord.x*5.8+coord.y*2.35-ocean.x*.53;
+    float beam=sq(.5+.5*cos(phase+.58*sin(3.7*coord.y+ocean.x*.31)));
+    vec3 c=mix(abyss,lit,deep);
+    c+=vec3(.077,.174,.227)*ocean.y*bright*(.30+.70*beam);
+    return c*light.x;
  }
  void main(){
     vec2 p=uvPx;
     if(opt.x<0.){
-        result=vec4(capture(coords(p),.14),1.);return;
+        vec2 uv=coords(p);
+        vec3 c=capture(uv,.14);
+        // Highlight existing crests. A second mip level separates the ridge from
+        // the background, keeping light on the artwork instead of on the text.
+        float ridge=max(0.,textureLod(scene,uv,.4).g-textureLod(scene,uv,5.15).g);
+        float glint=.5+.5*cos(uv.x*8.5+uv.y*4.2-ocean.x*.62);
+        c+=vec3(.44,.81,1.)*ridge*(.28+1.06*glint)*ocean.y*light.x;
+        result=vec4(c,1.);return;
     }
     vec2 halfSize=.5*rect.zw;
     vec2 local=p-rect.xy-halfSize;
@@ -98,17 +124,51 @@ function glassLayer(shell,artURL){
   button:[.44,3,24, .121,.28,.56,1.02,.75],
   toolbar:[.54,6,19, .054,.104,.199,.95,.68]
  };
- let gl=null,prog,texture,a={},ready=false,frame=0,frames=0,last=0,ratio=1,entries=[];
+ let gl=null,prog,texture,a={},ready=false,frame=0,frames=0,last=0,entries=[]
+ let dim=null,dirty=true,delay=0,phase=0,idle=false
+ let brightness=.9,gain=1.3,flow=1,focused=document.hasFocus()
+ let point=null,px=.64,py=.34,aimX=.64,aimY=.34,hot=0,activeUntil=0
+ const now=()=>performance.now()
 
  const clean=new AbortController()
  const opts={signal:clean.signal}
  let ended=false,failed=false,enabled=false
  const art=new Image()
  const measured=new Set(),resizer=new ResizeObserver(changed)
- function changed(){kick()}
- function kick(){
-   if(ended||document.hidden||!enabled||frame||failed||!ready)return
-   frame=requestAnimationFrame(render)
+ function canFlow(){return enabled&&focused&&!document.hidden&&flow>0}
+ function fallbackState(){
+   fallback.hidden=ready&&!failed&&!canvas.hidden&&enabled
+   fallback.toggleAttribute('data-move',canFlow()&&!fallback.hidden)
+ }
+ function stop(){
+   if(frame)cancelAnimationFrame(frame)
+   if(delay)clearTimeout(delay)
+   frame=delay=0;last=0
+ }
+ function changed(){dirty=true;kick()}
+ function kick(urgent=true){
+   if(ended||!enabled||document.hidden||failed||!ready)return
+   if(urgent&&delay){clearTimeout(delay);delay=0}
+   if(!frame&&!delay)frame=requestAnimationFrame(render)
+ }
+ function limit(){return idle?98:(now()<activeUntil?38:52)}
+ function schedule(){
+   if(!canFlow()||!ready||failed||ended||delay||frame)return
+   delay=setTimeout(()=>{delay=0;kick(false)},Math.max(2,limit()-(now()-last)-5))
+ }
+ function pointer(x,y){
+   if(!enabled||!flow||!focused||document.hidden)return
+   point=Number.isFinite(x)&&Number.isFinite(y)?[x,y]:null
+   activeUntil=now()+500
+   if(!delay&&!frame)kick()
+ }
+ function activity(){idle=true;hot=now()+550}
+ function visibility(){
+   focused=document.hasFocus()
+   if(!focused||document.hidden){
+     point=null;stop()
+   }else{dirty=true;kick()}
+   fallbackState()
  }
  function compile(t,src){
     const shader=gl.createShader(t);gl.shaderSource(shader,src);gl.compileShader(shader)
@@ -126,7 +186,7 @@ function glassLayer(shell,artURL){
      }
      gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error('link')
      gl.useProgram(prog)
-     for(const k of ['viewport','shift','pointer','texSize','rect','opt','tint','light','scene'])a[k]=gl.getUniformLocation(prog,k)
+     for(const k of ['viewport','shift','pointer','texSize','rect','opt','tint','light','scene','ocean'])a[k]=gl.getUniformLocation(prog,k)
      texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture)
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
@@ -137,47 +197,78 @@ function glassLayer(shell,artURL){
      gl.uniform2f(a.texSize,art.width,art.height)
      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
      ready=true;changed()
-   }catch{failed=true;canvas.hidden=true}
+   }catch{failed=true;canvas.hidden=true;fallbackState()}
  }
  function tile(x,y,w,h,rad,k){
     const mat=materials[k]||materials.panel
     gl.uniform4f(a.rect,x,y,w,h)
     gl.uniform4f(a.opt,rad,mat[0],mat[1],mat[2])
     gl.uniform4f(a.tint,mat[3],mat[4],mat[5],mat[6])
-    gl.uniform4f(a.light,1.03,1,1.08,mat[7])
+    gl.uniform4f(a.light,brightness,1,1.08,mat[7]*gain)
     gl.drawArrays(gl.TRIANGLES,0,3)
  }
- function render(now){
+ function measure(){
+   const base=shell.getBoundingClientRect(),w=base.width,h=base.height
+   if(!w||!h)return null
+   const ratio=Math.min(devicePixelRatio,1.5,Math.sqrt(1390000/(w*h)))
+   const pw=Math.max(1,Math.round(w*ratio)),ph=Math.max(1,Math.round(h*ratio))
+   if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
+   gl.viewport(0,0,pw,ph)
+   gl.uniform2f(a.viewport,w,h)
+   const edge=shell.querySelector('[data-app-shell-surface-backing]')?.getBoundingClientRect().left
+   const tiles=[]
+   for(const [el,key,rad] of entries){
+     if(!el.isConnected||!el.offsetWidth)continue
+     const r=el.getBoundingClientRect()
+     if(key==='rail'&&(r.left<base.left-1||r.right>edge+3||r.width<42))continue
+     if(r.width<20||r.height<12||r.left>base.right||r.bottom<base.top)continue
+     tiles.push([r.left-base.left,r.top-base.top,r.width,r.height,rad,key])
+   }
+   return {w,h,base,tiles}
+ }
+ function render(time){
    frame=0
    if(ended||!enabled||!ready||document.hidden||failed)return
-   if(now-last<32){kick();return}
-   last=now
+   idle=time<hot
+   const elapsed=last?Math.min(135,Math.max(0,time-last)):0
+   if(last&&elapsed<28&&canFlow()){schedule();return}
+   last=time
    try{
-     const base=shell.getBoundingClientRect(),w=base.width,h=base.height
-     if(!w||!h)return
-     ratio=Math.min(devicePixelRatio,1.5,Math.sqrt(1800000/(w*h)))
-     const pw=Math.max(1,Math.round(w*ratio)),ph=Math.max(1,Math.round(h*ratio))
-     if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
-     gl.viewport(0,0,pw,ph)
-     gl.uniform2f(a.viewport,w,h);gl.uniform2f(a.shift,0,0)
-     gl.uniform2f(a.pointer,.64*w,.34*h)
-     tile(0,0,w,h,-1,'panel')
-     const edge=shell.querySelector('[data-app-shell-surface-backing]')?.getBoundingClientRect().left
-     for(const [el,key,rad] of entries){
-       if(!el.isConnected||!el.offsetWidth)continue
-       const r=el.getBoundingClientRect()
-       if(key==='rail'&&(r.left<base.left-1||r.right>edge+3||r.width<42))continue
-       if(r.width<20||r.height<12||r.left>base.right||r.bottom<base.top)continue
-       tile(r.left-base.left,r.top-base.top,r.width,r.height,rad,key)
+     if(dirty||!dim){dim=measure();dirty=false}
+     if(!dim)return
+     const {w,h,base,tiles}=dim
+     if(canFlow()){
+       phase+=elapsed*.001*flow
+       const a=1-Math.exp(-elapsed/190)
+       aimX=point?Math.min(1,Math.max(0,(point[0]-base.left)/w)):.64
+       aimY=point?Math.min(1,Math.max(0,(point[1]-base.top)/h)):.34
+       px+=(aimX-px)*a;py+=(aimY-py)*a
      }
-     frames++;canvas.hidden=false
-   }catch{canvas.hidden=true;failed=true}
+     gl.uniform2f(a.shift,(px-.64)*.013,(py-.34)*.013)
+     gl.uniform2f(a.pointer,px*w,py*h)
+     gl.uniform3f(a.ocean,phase,gain,1)
+     tile(0,0,w,h,-1,'panel')
+     for(const tileArgs of tiles)tile(...tileArgs)
+     frames++
+     if(canvas.hidden||!fallback.hidden){canvas.hidden=false;fallbackState()}
+     schedule()
+   }catch{canvas.hidden=true;failed=true;stop();fallbackState()}
+ }
+ function tune(prefs){
+   brightness=prefs.brightness/100;gain=prefs.highlights/100;flow=prefs.flow/100
+   if(flow===0)stop()
+   fallback.style.setProperty('--lumi-bright',String(brightness))
+   fallback.style.setProperty('--lumi-contrast',String(1.025+gain*.075))
+   fallback.style.setProperty('--lumi-high',String(gain))
+   fallback.style.setProperty('--lumi-tempo',(25/Math.max(.05,flow))+'s')
+   fallbackState()
+   kick()
  }
  function update(active,targets){
    enabled=active
+   fallbackState()
    if(!active){
-     if(frame)cancelAnimationFrame(frame)
-     frame=0;canvas.hidden=true;resizer.disconnect();measured.clear();entries=[]
+     stop();dim=null;canvas.hidden=true;resizer.disconnect();measured.clear();entries=[]
      if(gl&&canvas.width>1){canvas.width=1;canvas.height=1}
      return
    }
@@ -188,18 +279,22 @@ function glassLayer(shell,artURL){
    init();changed()
  }
  function release(){
-   ended=true;clean.abort();cancelAnimationFrame(frame);resizer.disconnect()
-   art.onload=null;canvas.remove()
+   ended=true;clean.abort();stop();resizer.disconnect()
+   art.onload=null;canvas.remove();fallback.remove()
    try{if(gl){gl.deleteTexture(texture);gl.deleteProgram(prog);gl.getExtension('WEBGL_lose_context')?.loseContext()}}catch{}
  }
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;canvas.hidden=true},opts)
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;canvas.hidden=true;stop();fallbackState()},opts)
  canvas.addEventListener('webglcontextrestored',init,opts)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)changed()},opts)
+ document.addEventListener('visibilitychange',visibility,opts)
+ window.addEventListener('blur',visibility,opts)
+ window.addEventListener('focus',visibility,opts)
+ shell.addEventListener('input',activity,{...opts,capture:true,passive:true})
+ shell.addEventListener('wheel',activity,{...opts,capture:true,passive:true})
  window.addEventListener('resize',changed,opts)
  // A native sidebar transition changes positions without necessarily resizing a lens.
  shell.addEventListener('transitionend',ev=>{
    if(/^(width|left|margin-left|padding-left|grid-template-columns)$/.test(ev.propertyName))changed()
  },opts)
  art.onload=init;art.src=artURL
- return {update,changed,destroy:release,get ready(){return ready&&enabled&&!failed&&!canvas.hidden},get frames(){return frames}}
+ return {update,tune,pointer,changed,destroy:release,get ready(){return ready&&enabled&&!failed&&!canvas.hidden},get frames(){return frames}}
 }

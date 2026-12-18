@@ -65,30 +65,52 @@ html[data-lumi] {
 @scope (html[data-lumi][data-theme="dark"]) {
   .shell-debug-panel-margins {
     position:relative;isolation:isolate;
-    background-color:#06162e!important;
-    background-image:linear-gradient(120deg,#04112430,#07173600 62%),var(--lumi-art)!important;
+    background-color:#020814!important;
+    background-image:none!important;
     background-position:center!important;background-size:cover!important;
     --app-shell-sidebar-divider:rgba(149,198,255,.14);
     --app-shell-panel-background:rgba(13,31,58,.38);
     --wallpaper-sidebar-text:#f1f7ff;
     --user-message-background-color:rgba(84,159,255,.14);
   }
+  lumi-backdrop {
+    display:block;position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:clip;
+    isolation:isolate;contain:strict;background:#02091a;
+  }
+  lumi-backdrop::before {
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse at 79% 28%,rgb(32 119 236 / calc(.085 * var(--lumi-high))),transparent 44%),var(--lumi-art) center / cover;
+    filter:brightness(var(--lumi-bright,.90)) contrast(var(--lumi-contrast,1.108));
+  }
+  lumi-backdrop[data-move]::before { animation:lumi-swell var(--lumi-tempo) ease-in-out infinite alternate;will-change:transform }
+  lumi-backdrop[hidden]{display:none!important}
   canvas[data-lumi-canvas] {position:absolute;inset:0;z-index:-1;pointer-events:none;width:100%;height:100%;display:block}
   canvas[data-lumi-canvas][hidden] {display:none!important}
   [data-app-shell-surface-backing="true"] {background:transparent!important}
   [data-app-shell-main-surface] {
-    background:linear-gradient(145deg,rgba(9,25,52,.17),rgba(5,19,42,.38))!important;
+    background:linear-gradient(145deg,rgba(1,7,18,.13),rgba(1,7,21,.25))!important;
     box-shadow:inset 0 1px 0 #c6e4ff21,inset 1px 0 0 #bfdeff18,0 10px 32px #000e2317!important;
     border-color:transparent!important;
     --color-background-surface:rgba(9,25,50,.8);
   }
   [data-app-shell-main-surface]:has([data-composer-placement="thread"]) {
-    background:linear-gradient(165deg,rgba(5,17,37,.54),rgba(6,19,40,.7))!important;
+    background:radial-gradient(ellipse 56% 69% at 50% 38%,rgb(2 7 20 / .30),transparent 96%),
+      linear-gradient(165deg,rgba(1,7,21,.38),rgba(1,6,17,.48))!important;
   }
+  /* Feather the native footer's opaque backing, while keeping a protected
+     band under the editor when older turns scroll underneath it. */
+  .thread-scroll-container [class*="footer-"]:has(> [data-thread-scroll-footer])::before,
+  .thread-scroll-container [class*="footer-"]:has(> [data-thread-scroll-footer])::after {
+    mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent)!important;
+  }
+  .thread-scroll-container [class*="footer-"]:has(> [data-thread-scroll-footer])::before {
+    background:linear-gradient(transparent,#020918ad calc(100% - 18px))!important;
+  }
+  .thread-scroll-container [class*="footer-"]:has(> [data-thread-scroll-footer])::after {background:#020918ad!important}
   .shell-header-controls { background:linear-gradient(to bottom,rgba(8,22,46,.22),transparent)!important}
   [class~="group/sidebar-rail"] {background:linear-gradient(174deg,#07162c55,#05142691);
     box-shadow:inset -1px 0 0 #cce8ff12}
-  .sidebar-foreground {background:linear-gradient(154deg,#0e244340,#05132655)!important;
+  .sidebar-foreground {background:linear-gradient(154deg,#08162b3d,#020b1954)!important;
     --color-text-secondary:#b6c9e1;--color-text-tertiary:#a8bcd5;
   }
   .sidebar-foreground :is(button,[role="button"]),[class~="group/sidebar-rail"] button,
@@ -117,7 +139,7 @@ html[data-lumi] {
     --composer-layout-surface-fill:transparent;
     --composer-background-color:transparent;
     background:linear-gradient(155deg,#a5d6ff18 0%,#b4dfff06 38%,#88c0ff0b),
-      linear-gradient(105deg,rgba(9,26,51,.56),rgba(13,36,71,.45))!important;
+      linear-gradient(105deg,rgba(4,14,33,.66),rgba(8,24,52,.54))!important;
     box-shadow:var(--lumi-outline),0 12px 28px -12px rgba(0,8,26,.56)!important;
     border-color:transparent!important;border-radius:var(--composer-border-radius,22px)!important;
     transition:box-shadow .25s var(--lumi-curve);
@@ -160,10 +182,18 @@ html[data-lumi][data-lumi-eco][data-theme=dark] [data-codex-composer-root] [data
 html[data-lumi][data-lumi-eco] [data-radix-popper-content-wrapper] > :is([role=dialog],[role=listbox],[role=menu]){
   backdrop-filter:none!important;background-color:#102747f5!important
 }
-html[data-lumi][data-lumi-eco] .shell-debug-panel-margins {background-image:linear-gradient(125deg,#06142bd1,#091937a8),var(--lumi-art)!important}
+@keyframes lumi-swell {
+  0% { transform:scale(1.092) translate3d(-2.5%,1.2%,0) }
+  48% { transform:scale(1.06) translate3d(.1%,-1.9%,0) }
+  100% { transform:scale(1.11) translate3d(2.1%,1.1%,0) }
+}
+html[data-lumi][data-lumi-eco] lumi-backdrop::after {
+  content:"";position:absolute;inset:0;background:linear-gradient(125deg,#02091849,#06142d42)
+}
+html[data-lumi]:not([data-theme=dark]) :is(lumi-backdrop,canvas[data-lumi-canvas]) {display:none!important}
 @media(prefers-reduced-motion:reduce){
  html[data-lumi] :is(lumi-grip,lumi-caret,[data-composer-surface-variant]) { animation:none!important;transition:none!important }
 }
 @media(forced-colors:active){
- html[data-lumi] canvas[data-lumi-canvas] {display:none!important}
+ html[data-lumi] :is(lumi-backdrop,canvas[data-lumi-canvas],lumi-edge) {display:none!important}
 }
