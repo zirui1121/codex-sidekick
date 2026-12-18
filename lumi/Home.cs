@@ -17,8 +17,8 @@ internal sealed class Home:Window{
         AllowsTransparency=true;Background=Brushes.Transparent;UseLayoutRounding=true;
         SourceInitialized+=(_,_)=>Native.NoFocus(this);
         var layout=new DockPanel();var head=new DockPanel();
-        Add(head,Btn("×",dismiss,Dim,null,14),Dock.Right);Add(head,Btn("全部用量 ↗",detail,Accent),Dock.Right);
-        head.Children.Add(Text("Lumi    /    近 7 天",13,Ink,true));Add(layout,head,Dock.Top);
+        Add(head,Btn("×",dismiss,Dim,null,14),Dock.Right);Add(head,Btn("打开深海蓝工作台 ↗",detail,Accent),Dock.Right);
+        var label=Row();label.Children.Add(Mark(20));label.Children.Add(Text("Lumi    /    近 7 天",13,Ink,true));head.Children.Add(label);Add(layout,head,Dock.Top);
         var chart=new System.Windows.Controls.Primitives.UniformGrid{Columns=35,Rows=1,Height=12,Margin=new Thickness(0,9,0,0)};
         for(int i=0;i<cells.Length;i++){cells[i]=new Border{CornerRadius=new CornerRadius(2),Margin=new Thickness(1,0,1,0)};chart.Children.Add(cells[i]);}
         Add(layout,chart,Dock.Bottom);
@@ -27,11 +27,11 @@ internal sealed class Home:Window{
             cards.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(i==0?1.3:1,GridUnitType.Star)});
             var card=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             card.Children.Add(Text(names[i],11,Dim));values[i]=Text("—",19,i==0?Accent:Ink,true);card.Children.Add(values[i]);
-            var pad=new Border{Child=card,CornerRadius=new CornerRadius(8),Background=Raised,Margin=new Thickness(2,0,2,0),Padding=new Thickness(10,4,3,5),Cursor=Cursors.Hand};
+            var pad=new Border{Child=card,CornerRadius=new CornerRadius(11),BorderBrush=Color("#409EE0FF"),BorderThickness=new Thickness(.7),Background=Color("#690B294D"),Margin=new Thickness(2,0,2,0),Padding=new Thickness(10,4,3,5),Cursor=Cursors.Hand};
             Grid.SetColumn(pad,i);cards.Children.Add(pad);pad.MouseLeftButtonUp+=(_,_)=>detail();
         }
         layout.Children.Add(cards);
-        Content=new Border{Background=Base,BorderBrush=Line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(14),Padding=new Thickness(12,5,12,12),Child=layout};
+        Content=new Border{Background=Ocean,BorderBrush=Bevel,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(19),Padding=new Thickness(12,5,12,12),Child=layout};
         Width=500;Height=128;
     }
     public void SetData(JsonElement usage){

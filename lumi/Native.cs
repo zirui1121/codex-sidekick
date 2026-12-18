@@ -12,6 +12,15 @@ using System.Collections.Generic;
 namespace CodexLumi;
 internal sealed record Target(IntPtr Handle,AutomationElement Edit,Rect Box,string Title,bool Thread,bool Chat,string Key, double Dpi);
 internal static class Native {
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int key,ref int value,int size);
+    internal static void Round(Window w){
+        if(!OperatingSystem.IsWindowsVersionAtLeast(10,0,22000))return;
+        w.SourceInitialized+=(_,_)=>{
+            var hwnd=new WindowInteropHelper(w).Handle;int round=2,dark=1;
+            DwmSetWindowAttribute(hwnd,33,ref round,sizeof(int));
+            DwmSetWindowAttribute(hwnd,20,ref dark,sizeof(int));
+        };
+    }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr handle,int cmd);

@@ -73,7 +73,7 @@ internal static class Tests{
                     }
                     File.WriteAllLines(Path.Combine(dir,"samples.csv"),samples);
                 }
-                var strip=new Strip(()=>{},()=>{},()=>{},_=>{});
+                var strip=new Strip(()=>{},()=>{},()=>{},_=>{},()=>{});
                 var mini=new Home(()=>{},()=>{});mini.SetData(raw);Export((FrameworkElement)mini.Content,"home",538,128);
                 var data=raw.GetProperty("threads").EnumerateArray().FirstOrDefault(x=>x.Str("id")==Environment.GetEnvironmentVariable("CODEX_THREAD_ID"));
                 if(t!=null){

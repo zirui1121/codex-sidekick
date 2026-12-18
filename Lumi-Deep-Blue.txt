@@ -1,0 +1,1 @@
+codex-theme-v1:{"codeThemeId":"codex","theme":{"accent":"#7BB8FF","accentSource":"custom","contrast":57,"fonts":{"ui":"Segoe UI Variable Text, Microsoft YaHei UI, sans-serif","code":"Cascadia Mono, Consolas, monospace"},"ink":"#ECF4FF","opaqueWindows":false,"semanticColors":{"diffAdded":"#64DDB9","diffRemoved":"#FF899C","skill":"#A9B9FF"},"surface":"#0A182E"},"variant":"dark"}

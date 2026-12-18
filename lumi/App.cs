@@ -29,7 +29,8 @@ internal sealed class Lumi:Application{
     readonly DispatcherTimer loop=new(){Interval=TimeSpan.FromMilliseconds(280)};
     readonly Stopwatch clock=Stopwatch.StartNew();
     readonly Forms.NotifyIcon tray=new();
-    Process? reader; Board? board;Writer? writer;Strip? strip;Home? mini;
+    GlassWindow? glass; Process? reader; Board? board;Writer? writer;Strip? strip;Home? mini;
+    bool? routeOff;
     bool compact,disabled,suspended,busy,autoBoard,homeDismissed,shuttingDown,noHome,wasSleeping;
     string locked="",identity="",lastHome="",status="";
     long lastRead,check,nextProbe,lastApp=0,retry=0;double draftWidth=675,draftHeight=320;
@@ -37,12 +38,13 @@ internal sealed class Lumi:Application{
     JsonElement usage,route;
     [STAThread]public static int Main(string[] args){
 #if DEBUG
+        if(args.Length>1&&args[0]=="--glass-test")return GlassWindow.Test(args[1]);
         if(args.Length>0&&args[0]=="--render")return Tests.Run(args);
 #endif
         string arg=args.FirstOrDefault()??"--show";
         using var mutex=new Mutex(true,Signal+"Instance.v1",out bool first);
         if(!first||arg=="--quit"){
-            var action=arg switch{"--quit"=>"Quit","--editor"=>"Editor","--show"=>"Show",_=>""};
+            var action=arg switch{"--quit"=>"Quit","--editor"=>"Editor","--show"=>"Show","--dashboard"=>"Dashboard",_=>""};
             if(action!=""){
                 for(int i=0;i<12;i++){
                     if(EventWaitHandle.TryOpenExisting(Signal+action+".v1",out var ev)){ev.Set();ev.Dispose();break;}
@@ -65,10 +67,13 @@ internal sealed class Lumi:Application{
         events.Add(ev);subs.Add(ThreadPool.RegisterWaitForSingleObject(ev,(_,_)=>Dispatcher.InvokeAsync(a),null,-1,false));
     }
     void Start(string arg){
-        Bind("Show",Open);Bind("Editor",Compose);Bind("Quit",()=>Shutdown());
+        Bind("Show",Open);Bind("Editor",Compose);Bind("Dashboard",Dashboard);Bind("Quit",()=>{
+            if((glass==null||glass.CanUpgrade)&&drafts.Count==0&&(writer==null||writer.Draft.Length==0))Shutdown();
+            else Report("存在任务或未保存的草稿，暂缓退出。");
+        });
         var pref=Json(FileAt("ui.json"));compact=pref.Yes("compact");disabled=pref.Yes("disabled");noHome=pref.Yes("noHome");
         if(pref.N("width")>0){draftWidth=Math.Clamp(pref.N("width"),440,1440);draftHeight=Math.Clamp(pref.N("height"),204,1150);}
-        tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);tray.Text="Lumi 流光  ·  双击查看用量";
+        tray.Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);tray.Text="Lumi 流光  ·  双击打开深海蓝工作台";
         tray.DoubleClick+=(_,_)=>Dispatcher.InvokeAsync(Open);
         var menu=new Forms.ContextMenuStrip();
         void Item(string title,Action act){menu.Items.Add(title,null,(_,_)=>Dispatcher.InvokeAsync(act));}
@@ -76,19 +81,19 @@ internal sealed class Lumi:Application{
             var item=new Forms.ToolStripMenuItem(title){Checked=start,CheckOnClick=true};
             item.Click+=(_,_)=>Dispatcher.InvokeAsync(()=>{change(item.Checked);Save();});menu.Items.Add(item);
         }
-        Item("打开用量看板",Open);Item("打开写作面板",Compose);
+        Item("打开深海蓝工作台",Open);Item("用量分析",Dashboard);Item("打开写作面板",Compose);
         Item("取消对话锁定",()=>{locked="";nextProbe=0;});
         menu.Items.Add(new Forms.ToolStripSeparator());
         Toggle("在 Codex 输入框旁显示",!disabled,b=>{disabled=!b;nextProbe=0;if(!b)HideAll();});
         Toggle("主页自动展开看板",!noHome,b=>{noHome=!b;homeDismissed=false;if(!b)CloseAuto();});
         Toggle("暂停本地统计",false,b=>{suspended=b;Throttle();});
         Toggle("随插件启动",!File.Exists(FileAt("manual")),b=>Flag("manual",!b));
-        Item("退出流光",()=>{if(drafts.Count==0&&(writer==null||writer.Draft.Length==0)||MessageBox.Show("退出将清除本次运行中尚未回填的草稿。确定退出？","Lumi",MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)Shutdown();});
+        Item("退出流光",()=>{if(glass!=null){glass.Close();if(glass!=null)return;}if(drafts.Count==0&&(writer==null||writer.Draft.Length==0)||MessageBox.Show("退出将清除本次运行中尚未回填的草稿。确定退出？","Lumi",MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)Shutdown();});
         tray.ContextMenuStrip=menu;tray.Visible=true;
-        strip=new Strip(Open,Compose,()=>{compact=!compact;Save();nextProbe=0;},dy=>{draftHeight=Math.Clamp(220-dy,204,1000);Compose();});
-        Flag("pause",false);Flag("sleep",false);
+        strip=new Strip(Dashboard,Compose,()=>{compact=!compact;Save();nextProbe=0;},dy=>{draftHeight=Math.Clamp(220-dy,204,1000);Compose();},OpenCurrent);
+        Flag("pause",false);Flag("sleep",false);Flag("route-off",false);
         Load();Reader();loop.Tick+=async (_,_)=>await Tick();loop.Start();
-        if(arg=="--show")Open();else if(arg=="--editor")Compose();
+        if(arg=="--show")Open();else if(arg=="--editor")Compose();else if(arg=="--dashboard")Dashboard();
     }
     void Reader(){
         if(reader!=null&&!reader.HasExited)return;
@@ -111,9 +116,27 @@ internal sealed class Lumi:Application{
         shuttingDown=true;loop.Stop();tray.Visible=false;tray.Dispose();
         foreach(var s in subs)s.Unregister(null);foreach(var e in events)e.Dispose();
         try{if(reader!=null&&!reader.HasExited){reader.Kill();reader.WaitForExit(1300);}reader?.Dispose();}catch{}
-        Flag("pause",false);Flag("sleep",false);
+        Flag("pause",false);Flag("sleep",false);Flag("route-off",false);
     }
-    void Open(){
+    void Open()=>OpenWork("resume");
+    void Dashboard()=>OpenWork("dashboard");
+    void OpenCurrent(){
+        var id=current!=null&&current.Thread?Match(current).Str("id"):"";
+        OpenWork(id==""?"home":"thread",id);
+    }
+    void OpenWork(string view,string id=""){
+        if(shuttingDown)return;
+        HideAll();
+        if(glass!=null){glass.ShowPage(view,id);return;}
+        try{
+            glass=new GlassWindow(data,usage,view,id,k=>{locked=k;nextProbe=0;},Report,OpenBackup);
+            glass.Closed+=(_,_)=>{glass=null;nextProbe=0;};
+            glass.ShowPage(view,id);
+        }catch(Exception ex){glass=null;Report("WebView2 "+ex.GetType().Name);OpenBackup();}
+    }
+    void OpenBackup(){
+        if(shuttingDown)return;
+        MessageBox.Show("深海蓝工作台未能启动，已切换到轻量看板。请检查 Microsoft Edge WebView2 运行时。","Lumi 流光");
         mini?.Hide();
         if(shuttingDown)return;
         if(board!=null){autoBoard=false;board.Topmost=false;board.ShowInTaskbar=true;board.ShowActivated=true;board.WindowState=WindowState.Normal;board.Activate();return;}
@@ -134,20 +157,12 @@ internal sealed class Lumi:Application{
         if(loc!=null)PlaceHome(loc);else board.Activate();
     }
     void PlaceHome(Target t){
-        var b=Native.Bounds(t.Handle);var d=t.Dpi;var w=Math.Min(732,t.Box.Width/d+14);
-        var height=Math.Min(494,(t.Box.Top-b.Top)/d-148);
-        if(w<450||height<350){
-            if(autoBoard)CloseAuto();
-            if(w>=330&&height>=124&&!homeDismissed&&board==null){
-                mini??=new Home(Open,()=>{homeDismissed=true;mini?.Hide();});
-                mini.Display(t,usage,Math.Min(w,630));
-            }else mini?.Hide();
-            return;
-        }
-        mini?.Hide();
-        if(board==null){if(!homeDismissed&&!noHome)ShowBoard(t);return;}
-        if(!autoBoard)return;
-        Native.Position(board,t.Box.Left+(t.Box.Width-w*d)/2,t.Box.Top-(height+70)*d,w,height,d,true);
+        var b=Native.Bounds(t.Handle);var d=t.Dpi;var w=Math.Min(630,t.Box.Width/d+14);
+        var height=(t.Box.Top-b.Top)/d-148;
+        if(w>=330&&height>=128&&!homeDismissed&&board==null){
+            mini??=new Home(Open,()=>{homeDismissed=true;mini?.Hide();});
+            mini.Display(t,usage,w);
+        }else mini?.Hide();
     }
     void CloseAuto(){mini?.Hide();if(autoBoard){board?.Close();homeDismissed=false;}}
     void HideAll(){strip?.Hide();CloseAuto();}
@@ -177,7 +192,7 @@ internal sealed class Lumi:Application{
         long stamp=File.GetLastWriteTimeUtc(FileAt("usage.json")).Ticks;
         if(lastRead==stamp)return;
         var j=Json(FileAt("usage.json"));if(j.ValueKind!=JsonValueKind.Object||j.Prop("threads").ValueKind!=JsonValueKind.Array)return;
-        lastRead=stamp;usage=j;board?.Update(j);nextProbe=0;
+        lastRead=stamp;usage=j;board?.Update(j);glass?.Update(j);nextProbe=0;
     }
     JsonElement Match(Target t){
         var list=usage.Prop("threads");if(list.ValueKind!=JsonValueKind.Array)return default;
@@ -220,9 +235,11 @@ internal sealed class Lumi:Application{
         if(busy||shuttingDown||writer!=null)return;
         long now=clock.ElapsedMilliseconds;
         IntPtr h=Native.GetForegroundWindow();
-        var own=board!=null&&!autoBoard;
+        var own=board!=null&&!autoBoard||glass?.IsActive==true||glass?.Busy==true;
         bool active=Native.IsApp(h);
-        if(active)lastApp=now;
+        if(active||own)lastApp=now;
+        bool skipRoute=!active||disabled;
+        if(routeOff!=skipRoute){routeOff=skipRoute;Flag("route-off",skipRoute);}
         if(!active||disabled){HideAll();if(!active)nextProbe=0;}
         bool shouldSleep=!active&&!own&&now-lastApp>45000;
         if(shouldSleep!=wasSleeping){wasSleeping=shouldSleep;loop.Interval=TimeSpan.FromMilliseconds(shouldSleep?950:280);Throttle();}

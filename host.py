@@ -37,7 +37,7 @@ def main():
     t.start()
     prev=None
     while kernel.WaitForSingleObject(handle,750)==258:
-        if (out/'sleep').exists(): continue
+        if (out/'sleep').exists() or (out/'route-off').exists(): continue
         try:
             r=read_route()
             if r!=prev:

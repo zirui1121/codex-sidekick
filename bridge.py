@@ -42,11 +42,11 @@ def boot():
     except Exception: pass
 def tool(n,desc,key,options):
     return dict(name=n,description=desc,inputSchema={'type':'object','properties':{key:{'type':'string','enum':options}},'required':[key],'additionalProperties':False})
-tools=[tool('lumi_summary','Get aggregated local Codex token usage. Excludes chat content.','period',['7','30','all']),tool('lumi_open','Open Lumi dashboard or draft editor on this Windows desktop when requested.','view',['dashboard','editor'])]
+tools=[tool('lumi_summary','Get aggregated local Codex token usage. Excludes chat content.','period',['7','30','all']),tool('lumi_open','Open Lumi workspace, dashboard or draft editor on this Windows desktop when requested.','view',['workspace','dashboard','editor'])]
 def answer(obj):
     m=obj.get('method')
     if m=='initialize':
-        return {'protocolVersion':obj.get('params',{}).get('protocolVersion','2025-06-18'),'capabilities':{'tools':{}},'serverInfo':{'name':'codex-lumi','version':'1.0.0'}}
+        return {'protocolVersion':obj.get('params',{}).get('protocolVersion','2025-06-18'),'capabilities':{'tools':{}},'serverInfo':{'name':'codex-lumi','version':'2.0.0'}}
     if m=='ping':return {}
     if m=='tools/list':return {'tools':tools}
     if m=='tools/call':
@@ -58,8 +58,8 @@ def answer(obj):
                 msg=json.dumps({'period':args['period'],'updated':obj['updated'],'complete':obj['complete'],'totals':{k:v for k,v in period.items() if k!='models' and isinstance(v,(int,float))}},ensure_ascii=False)
             except (OSError,ValueError,KeyError):
                 msg='统计暂不可用，请打开流光并等首次索引完成。';err=True
-        elif p.get('name')=='lumi_open' and args.get('view') in ('dashboard','editor'):
-            start('--show' if args['view']=='dashboard' else '--editor');msg='已请求打开流光窗口。'
+        elif p.get('name')=='lumi_open' and args.get('view') in ('workspace','dashboard','editor'):
+            start({'workspace':'--show','dashboard':'--dashboard','editor':'--editor'}[args['view']]);msg='已请求打开流光窗口。'
         else:msg='未知参数';err=True
         return {'content':[{'type':'text','text':msg}],'isError':err}
     raise KeyError()

@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
 
 internal static class Setup {
     const string Name = "Codex 流光";
@@ -183,7 +183,9 @@ internal static class Setup {
         }
         var mp=Path.Combine(target,@"marketplace\.agents\plugins\marketplace.json");
         var mcp=Path.Combine(target,@"marketplace\plugins\codex-lumi\.mcp.json");
-        if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp))
+        if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp) ||
+           !File.Exists(Path.Combine(target,"service.py")) || !File.Exists(Path.Combine(target,@"ui\index.html")) ||
+           !File.Exists(Path.Combine(target,@"runtimes\win-x64\native\WebView2Loader.dll")))
             throw new IOException("安装包缺少必要文件。");
         var config=File.ReadAllText(mcp,Utf8);
         if(!config.Contains("__PYTHON__") || !config.Contains("__APP__")) throw new IOException("安装包中的 MCP 配置缺少路径占位符。");
@@ -208,7 +210,7 @@ internal static class Setup {
             link.TargetPath=Exe;
             link.Arguments="--show";
             link.WorkingDirectory=App;
-            link.Description="打开 Codex 流光";
+            link.Description="Lumi 流光 · 深海蓝工作台";
             link.IconLocation=Exe + ",0";
             link.Save();
         }
@@ -226,7 +228,7 @@ internal static class Setup {
                 }
             }
             if (!active) return;
-            if (watch.ElapsedMilliseconds > 8000) throw new IOException("流光仍在运行。请从托盘退出后重试。");
+            if (watch.ElapsedMilliseconds > 8000) throw new IOException("流光仍在运行。请先保留草稿并等待任务结束，然后从托盘退出流光再试。");
             Thread.Sleep(100);
         }
     }
@@ -236,6 +238,14 @@ internal static class Setup {
         }
     }
     static readonly string DataMarker = Path.Combine(Data, ".lumi-data");
+    static void Theme(string mode) {
+        var file=Path.Combine(App,"native_theme.py");
+        if (!File.Exists(file)) return;
+        string python=File.ReadAllText(Path.Combine(App,"python.txt"),Utf8).Trim();
+        if(!File.Exists(python))python=GetPython();
+        var line=Run(python,"-I -B \""+file+"\" "+mode+" \""+Data+"\"",40000);
+        Log("Native dark palette " + mode + " " + line);
+    }
     static void Install(bool own,bool market,bool plugin) {
         Step("正在检查 Python 运行环境");
         var runtimes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"dotnet\shared\Microsoft.WindowsDesktop.App");
@@ -268,12 +278,17 @@ internal static class Setup {
             if (!HasPlugin()) throw new IOException("Codex 尚未确认插件已安装。");
             madeLink=!File.Exists(Link);
             Shortcut("create");
+            if(!own || !File.Exists(Path.Combine(backup,"native_theme.py"))) {
+                Step("正在配置原生深色外观");
+                BestEffort(delegate { Theme("apply"); });
+            }
             Step("正在启动流光");
             Start();
             if (moved) BestEffort(delegate { DeleteTree(backup); });
         } catch {
             if (madeLink) BestEffort(delegate { Shortcut("delete"); });
             if (deployed) {
+                if (!own) BestEffort(delegate { Theme("restore"); });
                 if (registered) BestEffort(RemovePlugin);
                 if (!market) BestEffort(delegate { if (CheckMarket()) RemoveMarket(); });
                 BestEffort(delegate { DeleteTree(App); });
@@ -294,6 +309,10 @@ internal static class Setup {
     static void Remove(bool market,bool plugin) {
         Step("正在退出流光");
         Stop();
+        if(File.Exists(Path.Combine(Data,"theme-original.json"))) {
+            Step("正在还原原生深色外观");
+            Theme("restore");
+        }
         Step("正在移除 Codex 本地插件");
         if (plugin) RemovePlugin();
         if (market) RemoveMarket();
@@ -332,24 +351,24 @@ internal static class Setup {
     static int Gui(bool forceInstall) {
         bool exists=File.Exists(Marker);
         using (var form = new Form {
-            Text=Name, StartPosition=FormStartPosition.CenterScreen, BackColor=Color.FromArgb(23,26,33),
+            Text=Name, StartPosition=FormStartPosition.CenterScreen, BackColor=Color.FromArgb(8,25,49),
             ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(478,242),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
             var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光" : "安装流光", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
-            var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(206,212,227),
-                Text=Uninstall ? "将移除本地插件、桌面快捷方式、程序和流光缓存。Codex 对话会保留。" :
-                     "在当前账户安装 Codex 本地插件和输入面板，创建桌面快捷方式。统计在电脑上处理。\n\n" + App, AutoEllipsis=true };
+            var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(198,221,249),
+                Text=Uninstall ? "将移除深海蓝工作台、本地插件、快捷方式和流光缓存。若原生深色配色仍由流光设置，将自动还原。保留 Codex 对话。" :
+                     "安装深海蓝工作台、Codex 本地插件和桌面快捷方式。首次安装会备份并更新原生深色配色，可在设置中还原。\n\n" + App, AutoEllipsis=true };
             var progress=new ProgressBar { Visible=false, Left=30,Top=165,Width=418,Height=4,Style=ProgressBarStyle.Marquee };
             Func<string,int,Button> button=delegate(string caption,int left) {
                 var b=new Button {Left=left,Top=187,Height=34,Width=98,Text=caption,FlatStyle=FlatStyle.Flat,
-                    BackColor=Color.FromArgb(49,55,69),Cursor=Cursors.Hand};
+                    BackColor=Color.FromArgb(26,55,90),Cursor=Cursors.Hand};
                 b.FlatAppearance.BorderSize=0;
                 return b;
             };
             var primary=button(Uninstall ? "确认卸载" : exists ? "重新安装" : "安装",350);
-            primary.BackColor=Color.FromArgb(54,89,178);
+            primary.BackColor=Color.FromArgb(35,105,185);
             var cancel=button("取消",242);
             var uninstall=button("卸载",30);
             uninstall.Visible=exists && !forceInstall && !Uninstall;
@@ -363,7 +382,7 @@ internal static class Setup {
             uninstall.Click+=delegate {
                 Uninstall=true;
                 title.Text="卸载流光";
-                info.Text="将移除本地插件、桌面快捷方式、程序和流光缓存。Codex 对话会保留。";
+                info.Text="将移除深海蓝工作台、本地插件、快捷方式和流光缓存。若原生深色配色仍由流光设置，将自动还原。保留 Codex 对话。";
                 uninstall.Visible=false;
                 primary.Text="确认卸载";
             };
@@ -386,7 +405,7 @@ internal static class Setup {
                         title.Text=Result==0 ? Uninstall ? "已卸载流光" : "已安装流光" : "操作未完成";
                         info.Text=Failure!=null ? Failure + "\n\n详细日志位于 " + LogFile :
                           Uninstall ? "已完成清理，Codex 对话已保留。" :
-                          "流光已启动。双击桌面上的「Codex 流光」可打开面板。如暂时没有看到插件，请在手头的任务结束后重启 Codex。\n\n再次运行此程序即可卸载。";
+                          "流光已启动。双击桌面上的「Codex 流光」打开深海蓝工作台。原生配色和插件可在下次启动 Codex 时加载。\n\n再次运行此程序即可卸载。";
                     }));
                 });
                 worker.SetApartmentState(ApartmentState.STA);
