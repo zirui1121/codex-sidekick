@@ -13,6 +13,8 @@ bridge.py
 build.ps1
 check_bridge.py
 watch.py
+ideas/issues.html
+ideas/render.py
 client/desktop.cjs
 client/native_theme.py
 client/paint.cjs
@@ -26,6 +28,7 @@ marketplace/plugins/codex-lumi/.mcp.json
 marketplace/plugins/codex-lumi/skills/lumi/SKILL.md
 setup/build.ps1
 setup/Setup.cs
+setup/Shortcuts.cs
 skin/abyss.webp
 skin/aurora.webp
 skin/crystal.webp
@@ -65,7 +68,7 @@ def bundle(out):
                 text=data.decode('utf-8-sig').replace('\\','/').casefold()
                 for private in [root, Path.home()]:
                     assert private.as_posix().casefold() not in text, name
-            info = ZipInfo(name, date_time=(2026,12,14,0,0,0))
+            info = ZipInfo(name, date_time=(2026,12,16,0,0,0))
             info.create_system=3
             info.external_attr=0o100644 << 16
             archive.writestr(info,data,compress_type=ZIP_DEFLATED,compresslevel=9)

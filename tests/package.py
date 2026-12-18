@@ -15,11 +15,19 @@ shutil.copytree(src,repo)
 setup=test/'setup'
 setup.mkdir()
 shutil.copy2(root/'setup/build.ps1',setup/'build.ps1')
+shortcuts=(root/'setup/Shortcuts.cs').read_text('utf-8-sig')
+assert 'Environment.GetFolderPath' not in shortcuts
+(setup/'Shortcuts.cs').write_text(shortcuts,encoding='utf8')
 template=(root/'setup/Setup.cs').read_text('utf-8-sig')
 assert template.count('Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)')==1
 assert template.count('Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)')==1
+assert template.count('Environment.GetFolderPath(Environment.SpecialFolder.Programs)')==1
+programs=profile/'Programs'
+programs.mkdir()
 template=template.replace('Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)', '@"'+str(profile)+'"')
 template=template.replace('Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)', '@"'+str(profile)+'"')
+template=template.replace('Environment.GetFolderPath(Environment.SpecialFolder.Programs)', '@"'+str(programs)+'"')
+assert 'SpecialFolder.DesktopDirectory' not in template and 'SpecialFolder.Programs' not in template
 template=template.replace('Path.Combine(Local,@"Microsoft', 'Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft')
 template=template.replace('Path.GetTempPath(), "CodexLumi-setup.log"','Local, "CodexLumi-setup.log"')
 (setup/'Setup.cs').write_text(template,encoding='utf8')
@@ -44,6 +52,55 @@ def run(mode):
 print('profile',test.name,flush=True)
 legacy='--busy' in sys.argv
 app=profile/'CodexLumi/app'
+standalone=profile/'Codex 流光.lnk'
+package=profile/'ChatGPT.lnk'
+direct=profile/'Codex.lnk'
+start=programs/'Codex.lnk'
+foreign=programs/'ChatGPT.lnk'
+records=profile/'CodexLumi/shortcuts'
+host=profile/'CodexLumi/native/Lumi.exe'
+def ps(script,**kw):
+    return subprocess.check_output(['pwsh','-NoProfile','-NonInteractive','-Command',
+        "$ErrorActionPreference='Stop';$w=New-Object -ComObject WScript.Shell;"+script],
+        cwd=test,env={**env,**{k:str(v) for k,v in kw.items()}}).decode('utf-8-sig').strip()
+def check_direct():
+    links=json.loads(ps('''@($env:LINK1,$env:LINK2,$env:LINK3)|ForEach-Object {
+        $l=$w.CreateShortcut($_)
+        [pscustomobject]@{path=$l.TargetPath;args=$l.Arguments;dir=$l.WorkingDirectory;description=$l.Description;icon=$l.IconLocation}
+    }|ConvertTo-Json -Compress''',LINK1=direct,LINK2=start,LINK3=package))
+    for l in links:
+        assert P(l['path'])==host and l['args']=='--show' and P(l['dir'])==host.parent and '流光' in l['description'],l
+    assert (records/'desktop-chatgpt.original').read_bytes()==original_package
+    assert foreign.read_bytes()==original_foreign and not standalone.exists()
+def check_restored():
+    assert not direct.exists() and not start.exists()
+    assert standalone.is_file() and package.read_bytes()==original_package
+    assert original_foreign==foreign.read_bytes()
+    assert P(ps('$w.CreateShortcut($env:LINK1).TargetPath',LINK1=standalone))==host
+def shortcut_bytes():
+    return {f:f.read_bytes() for f in [direct,start,package,standalone,foreign,*records.glob('*')] if f.is_file()}
+def fail(mode,code=None):
+    p=subprocess.run([str(out),'/silent',*mode.split()],env=env,cwd=test,timeout=35)
+    assert p.returncode!=0 and (code==None or p.returncode==code),(mode,p.returncode)
+# Optional fixture for Windows AppsFolder links where WSH reports a blank target.
+# Only a copy of this fixture in the disposable test directory is modified.
+if env.get('LUMI_TEST_PACKAGE_LINK'):
+    shutil.copyfile(env['LUMI_TEST_PACKAGE_LINK'],package)
+    assert ps('''$s=New-Object -ComObject Shell.Application;
+        $s.NameSpace($env:TESTDESK).ParseName("ChatGPT.lnk").ExtendedProperty("System.Link.TargetParsingPath")''',
+        TESTDESK=profile)=='OpenAI.Codex_2p2nqsd0c76g0!App'
+else:
+    ps('''$l=$w.CreateShortcut($env:LINK1)
+        $l.TargetPath=Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app/ChatGPT.exe'
+        $l.Save()''',LINK1=package)
+ps('''$l=$w.CreateShortcut($env:LINK1)
+    $l.TargetPath=Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app/ChatGPT.exe'
+    $l.Arguments="--user-defined"
+    $l.Save()''',LINK1=foreign)
+original_package=package.read_bytes()
+original_foreign=foreign.read_bytes()
+fail('/shortcuts /uninstall',64)
+fail('/shortcuts')
 if legacy:
     # A running v2 guard refuses to exit until a simulated unsaved draft is saved.
     app.mkdir(parents=True);data.mkdir(parents=True,exist_ok=True)
@@ -72,12 +129,13 @@ if legacy:
 run('/install')
 if legacy:
     assert old.poll() is None and (app/'Lumi.exe').is_file()
-    cmd='(New-Object -ComObject WScript.Shell).CreateShortcut("'+str(profile/'Codex 流光.lnk')+'").TargetPath'
+    cmd='(New-Object -ComObject WScript.Shell).CreateShortcut("'+str(direct)+'").TargetPath'
     assert P(subprocess.check_output(['pwsh','-NoProfile','-Command',cmd],env=env).decode('utf-8-sig').strip())==app.parent/'native/Lumi.exe'
     assert 'Legacy drafts kept' in (profile/'CodexLumi-setup.log').read_text('utf8')
     (test/'saved').touch();old.wait(timeout=8)
     print("PASS guarded v2 draft process kept during migration",flush=True)
-assert (profile/'Codex 流光.lnk').is_file()
+check_direct()
+print('PASS desktop, Start, verified package shortcut, preserved custom arguments',flush=True)
 assert (data/'theme-original.json').is_file()
 assert (profile/'CodexLumi/native/skin/editor.js').exists()
 assert (data/'native/usage.json').exists()
@@ -85,7 +143,24 @@ assert not (profile/'CodexLumi/native/service.py').exists()
 assert setting()['appearanceDarkChromeTheme']==json.loads((root/'client/theme.json').read_bytes())
 (data/'glass-options.json').write_text('{"simple":true}',encoding='utf-8')
 assert (home/'plugins/cache/lumi-local/codex-lumi/3.0.0/.mcp.json').is_file()
+before_shortcuts=shortcut_bytes()
+run('/shortcuts')
+assert shortcut_bytes()==before_shortcuts
+with start.open('rb') as locked:
+    fail('/restore-shortcuts')
+assert shortcut_bytes()==before_shortcuts
+print('PASS idempotent shortcuts and rollback when Start menu link is locked',flush=True)
+run('/restore-shortcuts')
+check_restored()
+if '--active' not in sys.argv:
+    run('/install')
+    check_restored()
+    run('/shortcuts')
+    check_direct()
+    print('PASS exact restore, opt-out preserved on upgrade and enabled again',flush=True)
 if '--active' in sys.argv:
+    # Simulate the previous release with just a standalone icon and no preference.
+    (records/'separate.txt').unlink()
     import time
     # No communication with an already running production host. Test the live
     # branch with a disposable process in this test's private install tree.
@@ -136,27 +211,42 @@ class Session {
         raise AssertionError('fake process did not signal '+name)
     try:
         marker('ready')
-        fail=subprocess.run([str(out),'/silent','/install'],cwd=test,env=env,timeout=40)
-        assert fail.returncode!=0 and fake.poll() is None
+        fail('/install')
+        assert fake.poll() is None
+        check_restored()
         assert snapshot()==original and configBefore==config.read_bytes() and prefs.read_bytes()==beforePrefs
         print('PASS locked view update rolled back, no host interruption',flush=True)
         (target/'release').touch()
         marker('ok')
         run('/install')
+        check_direct()
         assert fake.poll() is None
         assert configBefore==config.read_bytes() and prefs.read_bytes()==beforePrefs
         assert 'Updated view only for next launch' in (profile/'CodexLumi-setup.log').read_text('utf-8')
         for name in oldFiles+additions:
             assert (target/name).read_bytes()==(repo/name).read_bytes()
         print('PASS running 3.x process preserved, backgrounds installed and settings unchanged',flush=True)
+        before_abort=shortcut_bytes()
+        fail('/uninstall')
+        assert fake.poll() is None and shortcut_bytes()==before_abort
+        print('PASS refused live uninstall leaves launchers intact',flush=True)
     finally:
         (target/'release').touch()
         (target/'finished').touch()
         fake.wait(timeout=8)
 run('/install')
+check_direct()
 assert (data/'glass-options.json').is_file()
-if legacy: assert not app.exists()
+if legacy:
+    assert not app.exists()
+    # Post-install user changes must survive both upgrade and uninstall.
+    shutil.copyfile(foreign,direct)
+    run('/shortcuts')
+    assert direct.read_bytes()==original_foreign
 run('/uninstall')
+assert package.read_bytes()==original_package and foreign.read_bytes()==original_foreign
+assert not start.exists()
+assert (direct.read_bytes()==original_foreign if legacy else not direct.exists())
 assert not (profile/'Codex 流光.lnk').exists()
 assert not (profile/'CodexLumi/native').exists() and not data.exists()
 assert setting()==initial

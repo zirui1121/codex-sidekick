@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<title>流光 · 选一选下一版的改进</title>
+<style>
+:root{font:15px/1.6 "Segoe UI Variable Text","Microsoft YaHei UI",system-ui,sans-serif;color:#f3f7fd;background:#03081a;--quiet:#acbdd0;--ice:#a8d6ff;--line:#d4e6ff1a;--edge:#ceddf736}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+body{isolation:isolate;min-height:100vh;padding:clamp(20px,4.4vh,72px) clamp(16px,4vw,64px)}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(150deg,#02071e18,#030a1c8a 56%,#020611bd),url("../skin/ocean.webp") center/cover no-repeat}
+main{max-width:1090px;margin:auto}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;cursor:pointer;background:transparent}
+a{color:var(--ice);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid #bddfff;outline-offset:3px}
+[hidden]{display:none!important}
+header,.row,.line,.status,.action,.actions,.source,.trail,.kind,.example-head,.mini,.mark{display:flex;align-items:center}
+header,.line,.action,.source,.example-head,.mini{justify-content:space-between}
+header{margin:0 4px 24px;gap:18px;align-items:flex-end}
+.trail{gap:11px;color:#cbdef6;font-size:14px;letter-spacing:.04em}
+.trail svg{width:29px;height:24px;color:#aedefc}
+.trail span{height:14px;width:1px;background:#ffffff4f;margin:0 2px}
+.trail a{font:13px/1.6 Consolas,monospace;color:#cbdef6}
+h1{font-size:clamp(27px,3vw,34px);font-weight:620;letter-spacing:.01em;line-height:1.34;margin-top:10px}
+header p{font-size:13px;line-height:1.8;color:#dbe6f5;text-align:right}
+.workspace{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:18px;align-items:start}
+.glass{border-radius:23px;position:relative;background:linear-gradient(160deg,#1a2535d9,#090d17ec 85%);box-shadow:0 0 0 1px #01030a,inset 0 1px #ffffff38,inset 0 0 0 1px #ffffff18,0 23px 55px -22px #000b;backdrop-filter:blur(24px) saturate(123%)}
+.glass:after{content:"";pointer-events:none;position:absolute;inset:0;border-radius:inherit;padding:1.4px;background:radial-gradient(212px at var(--x,85%) var(--y,0%),#ffffffed,#ffffff40 54%,#fff0);mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;opacity:0;transition:opacity .25s}
+.glass:hover:after{opacity:1}
+#list{padding:10px}
+.row{position:relative;border-radius:15px;transition:background .16s}
+.row+.row:before{content:"";position:absolute;top:0;left:58px;right:19px;background:var(--line);height:1px;pointer-events:none}
+.row:hover{background:#dcecff0b}
+.row.current{background:linear-gradient(103deg,#9bcdff24,#d3eaff0c);box-shadow:inset 0 1px #ffffff12}
+.row.current+.row:before,.row.current:before{opacity:0}
+.row button{display:grid;grid-template-columns:32px 1fr;align-items:center;text-align:left;gap:11px;flex:1;min-width:0;padding:10px 6px 10px 16px;border-radius:13px;min-height:64px}
+.row button:focus-visible{outline-offset:-1px}
+.number{color:#a5bad3;font:520 14px Consolas,monospace;font-variant-numeric:tabular-nums}
+.row.current :is(b,.number){color:#bce1ff}
+.row b{font-size:16px;font-weight:570;line-height:1.4}
+.row small{display:block;color:#b9c6d8;font-size:12.5px;line-height:1.55;margin-top:2px}
+label{display:grid;place-items:center;width:54px;align-self:stretch;cursor:pointer;border-radius:14px}
+input{cursor:pointer;appearance:none;margin:0;display:grid;place-content:center;width:21px;height:21px;border-radius:7px;border:1.5px solid #91a2b7;background:#0309166b;transition:background .16s,transform .16s}
+label:hover input{transform:scale(1.09);border-color:white}
+input:checked{background:#b3dcff;border-color:#b3dcff}
+input:checked:before{content:"";width:5px;height:10px;transform:rotate(42deg) translateY(-1px);border-right:2px solid #0d2946;border-bottom:2px solid #0d2946}
+article{padding:25px 28px;display:grid;gap:17px;position:sticky!important;top:18px}
+.source{font-size:13px;gap:14px}
+.kind{gap:9px;color:#cfe4fb}
+.kind:before{content:"";width:7px;height:7px;border:2px solid #72d9a6;border-radius:50%;box-shadow:0 0 12px #6bdbab30}
+.source a{font:14px/1.5 Consolas,monospace;display:inline-flex;gap:6px;align-items:center}
+.source svg{width:16px;height:16px}
+h2{font-size:24px;font-weight:610;line-height:1.45}
+.report{color:#d3ddeb;font-size:15px;line-height:1.75;margin-top:7px}
+h3{font-size:13px;font-weight:560;color:var(--ice);letter-spacing:.04em;margin-bottom:4px}
+.proposal{line-height:1.75}
+#extra{display:inline-block;margin-left:7px;font-size:13px}
+.example{background:linear-gradient(140deg,#121d2dcc,#050910c9);border-radius:16px;box-shadow:0 0 0 1px #01030a,inset 0 1px #ffffff1d,inset 0 0 0 1px #ffffff0a;padding:15px 17px;display:grid;gap:4px}
+.example-head{gap:8px;font-size:12px;color:var(--quiet);margin:0 1px 5px}
+.mini{gap:10px;font-size:13px;padding:6px 9px;color:#d2deec;min-height:34px}
+.mini.emphasis{border-radius:9px;background:#81c4ff22;color:#b8e0ff}
+.mini span:last-child{color:#b0bfd2;text-align:right;font-size:12px;max-width:50%}
+.mini.emphasis span:last-child{color:var(--ice)}
+.mark{gap:9px}
+.mark svg{width:15px;height:16px;flex-shrink:0}
+.guard{border-top:1px solid var(--line);padding-top:13px;font-size:13px;color:#bdcada;line-height:1.75}
+.action{margin-top:18px;padding:15px 22px;gap:12px;flex-wrap:wrap;border-radius:21px}
+.status{flex-wrap:wrap;gap:16px}
+.status strong{font-size:16px;font-weight:580;font-variant-numeric:tabular-nums}
+.status span,#note,.foot{font-size:13px;color:#c8d5e7}
+.actions{gap:10px}
+.actions button{border-radius:13px;min-height:42px;padding:7px 16px;font-size:14px;font-weight:550;background:#d7ecff0d;border:1px solid #ccddf428;transition:box-shadow .18s,background .18s}
+.actions button:hover{background:#eff7ff1a;box-shadow:inset 0 1px #ffffff52}
+.actions button:disabled{opacity:.44;cursor:default}
+#copy{background:#cbe8ff;color:#0b233e;font-weight:640;min-width:116px}
+#copy:enabled:hover{background:#effaff}
+#clear{background:transparent;border-color:transparent;color:#bdcce0}
+#note{flex:1 0 100%}
+#note:empty{display:none}
+textarea{width:100%;background:#060e1c;border-radius:13px;border:1px solid var(--edge);padding:12px;min-height:110px;resize:vertical;font-size:14px}
+.foot{margin:15px auto 0;text-align:center;line-height:1.8}
+@media(max-height:820px) and (min-width:941px){body{padding-top:18px;padding-bottom:18px}header{margin-bottom:16px}h1{margin-top:6px;font-size:30px}.row button{min-height:60px;padding-block:8px}article{gap:14px;padding:22px 25px}.action{padding-block:12px;margin-top:15px}.foot{margin-top:10px}}
+@media(max-width:940px){.workspace{gap:13px;grid-template-columns:1fr 1.13fr}article{padding:20px;gap:14px}.row button{padding-inline:9px 0;gap:5px;grid-template-columns:26px 1fr}.row small{font-size:12px}label{width:46px}.row b{font-size:15px}.row+.row:before{left:40px}.actions{gap:5px}.status{gap:7px}.actions button{padding-inline:10px}.action{padding-inline:17px}.example{padding:12px}.report,.proposal{font-size:14px}}
+@media(max-width:760px){body{padding:21px 13px 32px}header{display:block;margin-bottom:15px}header p{text-align:left;margin-top:8px;font-size:12.5px}header br{display:none}header br:after{content:" "}h1{font-size:26px}.workspace{display:block}#list{padding:7px}.row button{min-height:64px}label{width:50px}article.glass{position:relative!important;top:auto;margin:6px 0 10px;padding:16px 14px;gap:12px;box-shadow:inset 0 0 0 1px #b6d5ff20;background:#050d19b3;border-radius:15px;backdrop-filter:none}.source{font-size:12px}.source a{font-size:13px}h2{font-size:19px}.report{margin-top:4px}.action{margin-top:13px;padding:14px;gap:10px}.actions{width:100%;justify-content:flex-end}.actions button{min-height:44px;font-size:13px;padding-inline:11px}#clear{margin-right:auto}#copy{min-width:96px}.foot{font-size:12px}.mini{padding:5px 2px;font-size:12px}.mini.emphasis{padding:5px 6px}.mark{gap:6px}.status{width:100%;justify-content:space-between}.status strong{font-size:15px}.status span{font-size:12px}.example-head{flex-wrap:wrap}.example{padding:12px 10px}}
+@media(max-width:370px){h1{font-size:23px}.actions button{padding-inline:7px}#copy{min-width:82px}.action{padding-inline:9px}label{width:38px}.row button{padding-left:6px}.source{gap:6px}.kind{gap:5px}.actions{gap:3px}.example-head span:last-child{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::after{transition:none!important}label:hover input{transform:none}}
+@media(forced-colors:active){body:before,.glass:after{display:none}input{appearance:auto}.glass,.actions button,.row.current{border:1px solid ButtonText}.kind:before{border-color:Highlight}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><div class="trail"><svg viewBox="0 0 28 24" fill="none" aria-hidden="true"><path d="M1 15Q5 3 14 12T27 9M1 20Q6 9 14 17T27 14M1 10Q7-2 14 7T27 4" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"/></svg>流光<span></span><a href="https://github.com/openai/codex/issues" target="_blank" rel="noopener noreferrer">openai/codex</a></div>
+ <h1>下一版流光，先做哪些改进？</h1></div>
+ <p>点击条目看详情，勾选后复制清单。<br>2026 年 12 月 16 日核对，8 条均为 Open。</p>
+</header>
+<div class="workspace" id="workspace">
+ <section id="list" class="glass" aria-label="八个候选方向"></section>
+ <article id="detail" class="glass" aria-labelledby="title">
+  <div class="source"><span id="kind" class="kind"></span><a id="source" target="_blank" rel="noopener noreferrer"><span id="linktext"></span><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M8 4H4.8A1.8 1.8 0 0 0 3 5.8v9.4A1.8 1.8 0 0 0 4.8 17h9.4a1.8 1.8 0 0 0 1.8-1.8V12M10 10l7-7m0 0h-5m5 0v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+  <div><h2 id="title"></h2><p class="report"><span id="report"></span><a id="extra" target="_blank" rel="noopener noreferrer" hidden>查看复现跟帖</a></p></div>
+  <div><h3>流光可以做什么</h3><p id="proposal" class="proposal"></p></div>
+  <div class="example" aria-label="概念示意"><div class="example-head"><span id="cap"></span><span>示意 · 尚未开发</span></div><div id="sample"></div></div>
+  <p class="guard" id="guard"></p>
+ </article>
+</div>
+<footer class="glass action">
+ <div class="status" aria-live="polite"><strong id="count"></strong><span id="names"></span></div>
+ <div class="actions"><button id="clear">清空</button><button id="suggest">选推荐三项</button><button id="copy">复制选择</button></div>
+ <p id="note" role="status"></p><textarea id="fallback" aria-label="手动复制所选功能" hidden readonly></textarea>
+</footer>
+<p class="foot">这些是社区反馈和改进设想。清单可离线使用，只有打开原帖才会访问 GitHub。选项不会修改 Codex。</p>
+</main>
+<script>
+const items=[
+{n:38631,name:'给题解打书签',line:'收藏关键回复，复习时一键跳回',kind:'功能提案 · Windows',
+ title:'讲了几十轮，怎么找回最初的题解？',
+ report:'提案者在学习时会连续追问。等到想重看第一段解释，常常记不清搜索关键词，希望在对话右侧的导航条标记重要消息。',
+ idea:'在回复操作区加一枚书签。给「指针移动」或「分部积分」起个短标题，再从当前对话的书签列表跳回去。',
+ note:'先支持当前对话中已加载的消息。默认只在本机保存书签位置和自填标题，定位不到原消息时明确提示。',
+ cap:'C 语言 · 本次复习',demo:[['数组名与首元素地址','第 3 轮'],['字符指针怎样移动','跳到原文'],['二级指针的用途','第 21 轮']]},
+{n:65641,name:'长回复跟随与停读',line:'在底部追新内容，上翻时留在原处',kind:'问题报告 · Windows',
+ title:'回复还在写，视图却不再往下走',
+ report:'一位 Windows 用户反馈，长回复生成到一半时，聊天区偶尔停止滚动，需要手动向下翻。报告使用的是 26.1123.12889.0。',
+ idea:'在末尾阅读时跟随新增文字。上翻或选中文字就暂停，只显示「下方有更新」。回到底部后再恢复跟随。',
+ note:'优先尊重手动滚动和文本选择。需要测试公式、图片延迟加载及窗口缩放，避免与原生滚动逻辑互相抢位置。',
+ cap:'滚动行为 · 生成中',demo:[['停在对话底部','自动跟随'],['向上翻看公式','下方有更新 ↓'],['回到最新位置','恢复跟随']]},
+{n:20544,name:'多图对话自动减效',line:'窗口吃力时，先减轻流光的绘制负担',kind:'问题报告 · Windows',
+ title:'图片多的对话，打开小窗时更容易卡住',
+ report:'报告者打开或恢复迷你窗口时，整个界面可能短暂无响应。在他的对比中，图片密集的会话比更长的纯文本会话严重。',
+ idea:'在出现持续掉帧时，先暂停流光的水波与动态高光。保留原生图片和输入框，稳定后再恢复特效，也可固定轻量模式。',
+ note:'这只能减少流光自己的渲染开销。需要同一对话、同一窗口做开关对照，不能据此断定原版卡顿的原因或保证提速。',
+ cap:'性能策略 · 自动',demo:[['内嵌图片与文字','保持原样'],['持续掉帧','暂停背景动效'],['恢复稳定','逐步恢复特效']]},
+{n:25561,name:'常驻剩余额度',line:'把官方剩余额度和重置时间放在手边',kind:'功能提案 · 桌面端',
+ title:'不用反复打开账户菜单查额度',
+ report:'提案希望在窗口边缘持续显示剩余用量或距离重置的时间，并允许用户关闭。当前流光统计的是本机 Token 和上下文用量。',
+ idea:'在现有统计条里增加一个可隐藏的额度入口。能取得可靠的官方读数才显示百分比、更新时间和重置倒计时。',
+ note:'本机 Token 不能换算成账户剩余额度。官方数据不可用或已经过期时，只提供原版用量入口或显示「暂不可用」。',
+ cap:'对话统计条 · 数据来源',demo:[['上下文','本次对话'],['账户额度','查看官方用量 ↗'],['上次更新时间','有可靠读数时显示']]},
+{n:25997,name:'连续粘贴截图反馈',line:'知道截图有没有贴进来，少按几次 Ctrl+V',kind:'问题报告 · Windows',
+ title:'第一张很快，后面的截图却等很久',
+ report:'一位 Windows 11 用户称，连续用 Ctrl+V 粘贴图片，后续预览有时要等十多秒。期间文字仍能输入，同一张文件拖入更快。',
+ idea:'收到图片粘贴事件后显示待确认状态。原生缩略图出现再标记完成。等待过久时，提示可改用文件拖入。',
+ note:'可以减少误以为粘贴失败而重复提交的情况。它不会加速系统剪贴板，也无需后台读取剪贴板或自动重贴。',
+ cap:'输入框 · 附件状态',demo:[['截图 1','缩略图已出现'],['截图 2','等待原生预览…'],['等待时间较长','可试试拖入文件']]},
+{n:67221,name:'微信语音首字检查',line:'疑似多了一个字时提醒，保留原文',kind:'问题报告 · Windows',
+ title:'微信输入法听写时，首字可能重复',
+ report:'有用户用微信输入法语音输入时，「现在」变成了「现现在」。一条跟帖指出，听写前输入框显示可按 Tab 接受的下一句预测时更易复现。',
+ comment:7688027861,
+ idea:'作为可选的听写检查，在输入结束后标出开头的疑似重复字，提供「保留原文」和「删去一个」两个操作。',
+ note:'这是特定输入法和预测状态下的报告。普通拼音输入可能完全正常。无法可靠区分「看看」这类合法叠词时，默认保留原文。',
+ cap:'听写示意 · 由你确认',demo:[['原文','现现在开始测试'],['疑似重复','现 → 保留 / 删去一个'],['正常叠词','看看这道题']]},
+{n:67844,name:'待我处理的任务',line:'跨项目看哪些还在跑，哪些等你确认',kind:'功能提案 · 桌面端',
+ title:'几个项目同时跑，哪个正在等你？',
+ report:'提案希望侧栏增加「进行中」「已完成」「项目」三个视图，快速找到跨项目任务，并突出等待输入或审批的会话。',
+ idea:'为已知任务加一个「待我处理」筛选。先看明确等待确认的会话，点一下回原对话处理。保留原来的项目树。',
+ note:'只展示客户端明确提供的状态。状态未知时不猜测完成情况，筛选也不会批准操作、移动或归档对话。',
+ cap:'侧栏 · 跨项目',demo:[['制作课程讲义','运行中'],['检查 C 语言作业','等待你确认'],['整理壁纸素材','已完成']]},
+{n:46654,name:'记住图片预览宽度',line:'打开生成图时，不把对话正文挤窄',kind:'功能提案 · 桌面端',
+ title:'点开一张图，右栏突然占了大半窗口',
+ report:'提案者手动设好右侧栏宽度后，打开生成图片又会把侧栏撑宽。后续有 macOS 用户反馈相同体验，Windows 仍需验证。',
+ idea:'保留行内图和原生预览。优先让图片适应当前栏宽，想看细节时再主动放大，返回后恢复刚才的宽度。',
+ note:'需要先在当前 Windows 版复现。只有原生布局允许时才记忆宽度，尊重手动拖拽和小窗口的最小可用空间。',
+ cap:'生成图片 · 预览',demo:[['打开前','侧栏 360 px'],['打开图片','适配 360 px'],['查看细节','手动放大 ↗']]}
+]
+const $=id=>document.getElementById(id)
+const number=i=>String(i+1).padStart(2,'0')
+const mobile=matchMedia('(max-width:760px)')
+const reduced=matchMedia('(prefers-reduced-motion:reduce)')
+const rows=[],boxes=[]
+let current=0,generation=0
+function node(kind,text,cls){
+ const el=document.createElement(kind)
+ if(text)el.textContent=text
+ if(cls)el.className=cls
+ return el
+}
+function place(){
+ if(mobile.matches){
+  if(rows[current].nextElementSibling!==$('detail'))rows[current].after($('detail'))
+ }else if($('detail').parentNode!==$('workspace'))$('workspace').append($('detail'))
+}
+function show(i,adjust=false){
+ const item=items[i]
+ rows.forEach((r,k)=>{
+  r.classList.toggle('current',i===k)
+  r.firstElementChild.setAttribute('aria-pressed',String(i===k))
+ })
+ current=i
+ for(const name of ['title','kind','cap','report'])$(name).textContent=item[name]
+ $('proposal').textContent=item.idea
+ $('guard').textContent=item.note
+ $('source').href='https://github.com/openai/codex/issues/'+item.n
+ $('linktext').textContent='#'+item.n
+ $('source').setAttribute('aria-label','打开 GitHub 原帖 #'+item.n)
+ $('extra').hidden=!item.comment
+ if(item.comment)$('extra').href=$('source').href+'#issuecomment-'+item.comment
+ else $('extra').removeAttribute('href')
+ $('sample').replaceChildren()
+ item.demo.forEach(([name,sub],idx)=>{
+  const row=node('div',null,'mini'+(idx===1?' emphasis':''))
+  const label=node('span',name,'mark')
+  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  icon.setAttribute('aria-hidden','true')
+  icon.setAttribute('viewBox','0 0 16 17')
+  const path=document.createElementNS(icon.namespaceURI,'path')
+  path.setAttribute('d',i===0?'M3 14.8V3.3A1.3 1.3 0 0 1 4.3 2h7.4A1.3 1.3 0 0 1 13 3.3v11.5L8 11.5Z':idx===1?'M2 8.5h12M9 3.5l5 5-5 5':'M5 8.5h6')
+  for(const [k,v] of Object.entries({stroke:'currentColor','stroke-width':1.45,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'}))path.setAttribute(k,v)
+  icon.append(path);label.prepend(icon)
+  row.append(label,node('span',sub));$('sample').append(row)
+ })
+ place()
+ if(adjust&&mobile.matches){
+  const r=rows[i].getBoundingClientRect()
+  if(r.top<0||r.top>innerHeight*.4)rows[i].scrollIntoView({block:'start',behavior:'instant'})
+ }
+}
+function selection(){return boxes.flatMap((box,i)=>box.checked?[i]:[])}
+function paint(){
+ generation++
+ const choice=selection()
+ $('count').textContent='已选 '+choice.length+' / '+items.length+' 项'
+ $('names').textContent=choice.length?choice.map(number).join('、'):'推荐先试 01、02、03'
+ $('copy').disabled=$('clear').disabled=choice.length===0
+ $('note').textContent='';$('fallback').hidden=true
+}
+items.forEach((item,i)=>{
+ const row=node('div',null,'row'),button=node('button'),label=node('label'),box=node('input'),body=node('span')
+ button.setAttribute('aria-controls','detail')
+ button.setAttribute('aria-label','查看 '+number(i)+' '+item.name+' 的详情')
+ body.append(node('b',item.name),node('small',item.line))
+ button.append(node('span',number(i),'number'),body)
+ box.type='checkbox';box.setAttribute('aria-label','选择'+item.name)
+ label.title='加入清单';label.append(box)
+ button.addEventListener('click',()=>show(i,true))
+ button.addEventListener('keydown',e=>{
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return
+  e.preventDefault()
+  const idx=e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowUp'?-1:1)+items.length)%items.length
+  show(idx,true);rows[idx].firstElementChild.focus()
+ })
+ box.addEventListener('change',()=>{show(i,true);paint()})
+ row.append(button,label)
+ rows.push(row);boxes.push(box);$('list').append(row)
+})
+mobile.addEventListener('change',place)
+for(const el of document.querySelectorAll('.glass')){
+ let frame=0
+ el.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse'||reduced.matches||frame)return
+  frame=requestAnimationFrame(()=>{
+   frame=0
+   const r=el.getBoundingClientRect()
+   el.style.setProperty('--x',Math.round(e.clientX-r.x)+'px')
+   el.style.setProperty('--y',Math.round(e.clientY-r.y)+'px')
+  })
+ },{passive:true})
+}
+$('clear').onclick=()=>{boxes.forEach(b=>b.checked=false);paint()}
+$('suggest').onclick=()=>{boxes.slice(0,3).forEach(b=>b.checked=true);paint()}
+$('copy').onclick=async()=>{
+ const id=generation
+ const text='流光下一版，我选以下改进。\n'+selection().map(i=>number(i)+'　'+items[i].name+'　openai/codex#'+items[i].n).join('\n')
+ try{
+  await navigator.clipboard.writeText(text)
+  if(generation===id)$('note').textContent='已复制，粘贴回对话即可。'
+ }catch{
+  if(generation!==id)return
+  const field=$('fallback');field.hidden=false;field.value=text;field.focus();field.select()
+  $('note').textContent='已选中清单。按 Ctrl+C 或使用系统复制，再粘贴回对话。'
+ }
+}
+show(0);paint()
+</script>
+</body>
+</html>

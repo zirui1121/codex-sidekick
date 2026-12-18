@@ -33,7 +33,7 @@ try {
         '/r:System.IO.Compression.dll','/r:System.Web.Extensions.dll',
         "/out:$destination","/resource:$zip,payload.zip")
     if ($Icon) { $opts += '/win32icon:' + (Get-Item -LiteralPath $Icon).FullName }
-    & $csc @opts $sourceFile
+    & $csc @opts $sourceFile (Join-Path $PSScriptRoot 'Shortcuts.cs')
     if ($LASTEXITCODE) { throw "Installer build failed (csc exit code $LASTEXITCODE)." }
     Get-Item -LiteralPath $destination
 } finally {

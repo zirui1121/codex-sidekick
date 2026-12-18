@@ -14,9 +14,9 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("3.2.1.0")]
+[assembly: AssemblyVersion("3.2.2.0")]
 
-internal static class Setup {
+internal static partial class Setup {
     const string Name = "Codex 流光";
     const string PluginId = "codex-lumi@lumi-local";
     const string MarkerId = "CodexLumi.setup.1";
@@ -32,12 +32,16 @@ internal static class Setup {
     static readonly string Marker = Path.Combine(Root, ".lumi-installed");
     static readonly string Exe = Path.Combine(App, "Lumi.exe");
     static readonly string Market = Path.Combine(App, "marketplace");
-    static readonly string Link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Name + ".lnk");
+    static readonly string Desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+    static readonly string Programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+    static readonly string Links = Path.Combine(Root, "shortcuts");
+    static readonly string Separate = Path.Combine(Links, "separate.txt");
     static readonly string LogFile = Path.Combine(Path.GetTempPath(), "CodexLumi-setup.log");
     static readonly Encoding Utf8 = new UTF8Encoding(false);
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 8388608 };
     static string Cli;
-    static bool Silent, Uninstall;
+    static bool Silent, Uninstall, ShortcutsOnly, RestoreShortcuts;
+    static bool? DirectChoice;
     static int Result;
     static string Failure;
     static Action<string> Step = delegate(string s) { };
@@ -46,6 +50,7 @@ internal static class Setup {
         catch { }
     }
     static bool Same(string a, string b) {
+        if(String.IsNullOrWhiteSpace(a)||String.IsNullOrWhiteSpace(b))return false;
         return String.Equals(Path.GetFullPath(a.StartsWith(@"\\?\") ? a.Substring(4) : a).TrimEnd('\\'),
                              Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
     }
@@ -227,28 +232,6 @@ internal static class Setup {
         File.WriteAllText(Path.Combine(target,"python.txt"),python,Utf8);
         File.WriteAllText(Path.Combine(target,"node.txt"),node,Utf8);
     }
-    // Called only on the STA thread hosting the installer.
-    static void Shortcut(string operation) {
-        if (!File.Exists(Link) && operation != "create") return;
-        if (File.Exists(Link) && (File.GetAttributes(Link) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("桌面快捷方式路径异常。");
-        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic link=shell.CreateShortcut(Link);
-        if (File.Exists(Link) && !Same((string)link.TargetPath,Exe) && !(Owned() && Same((string)link.TargetPath,LegacyExe))) {
-            if (operation=="delete") return;
-            throw new IOException("桌面已有同名快捷方式，已保留原文件。");
-        }
-        if(operation=="delete") { File.Delete(Link); return; }
-        if(operation=="create" || operation=="legacy") {
-            bool legacy=operation=="legacy";
-            link.TargetPath=legacy?LegacyExe:Exe;
-            link.Arguments="--show";
-            link.WorkingDirectory=legacy?Legacy:App;
-            link.Description=legacy?"Lumi 流光":"打开原版 Codex，载入流光深蓝美化与输入增强";
-            link.IconLocation=(legacy?LegacyExe:Exe) + ",0";
-            link.Save();
-        }
-    }
     static bool Running(string exe){
         foreach(var p in Process.GetProcessesByName("Lumi"))using(p){
             try{if(!p.HasExited && Same(p.MainModule.FileName,exe))return true;}
@@ -325,6 +308,7 @@ internal static class Setup {
                 else File.Move(next,to);
                 changed.Add(rel);
             }
+            ConfigureLinks(DirectChoice??!File.Exists(Separate),false);
             Log("Updated view only for next launch. "+changed.Count+" files. Active desktop left open.");
         }catch{
             bool restored=true;
@@ -346,17 +330,16 @@ internal static class Setup {
         Step("正在检查本机运行环境");
         if(!File.Exists(Alias))throw new IOException("请启用商店版 Codex 的 Windows 应用执行别名 chatgpt-desktop.exe。");
         string python=GetPython(),node=GetNode();
-        Shortcut("check");
         var stage=Path.Combine(Root,"stage-"+Guid.NewGuid().ToString("N"));
         var backup=Path.Combine(Root,"old-"+Guid.NewGuid().ToString("N"));
         bool moved=false,deployed=false,oldRemoved=false,oldMarketRemoved=false,newMarket=false,registered=false;
-        bool wasLink=File.Exists(Link),linkEdited=false,applied=false;
+        bool applied=false;
         bool legacy=File.Exists(LegacyExe);
         try {
             Step("正在准备原生外观组件");
             Extract(stage,python,node);
-            if(own&&plugin&&market==Market&&File.Exists(Exe)&&File.Exists(Link)&&Running(Exe)){
-                Step("正在更新流光 3.2.1 外观，保留已打开的对话");
+            if(own&&plugin&&market==Market&&File.Exists(Exe)&&Running(Exe)){
+                Step("正在更新流光，保留已打开的对话");
                 UpdateView(stage,backup);
                 return;
             }
@@ -385,13 +368,11 @@ internal static class Setup {
             }
             Step("正在整理本机用量");
             BestEffort(delegate{WarmIndex(python);});
-            Shortcut("create");linkEdited=true;
+            ConfigureLinks(DirectChoice??!File.Exists(Separate),false);
             if(moved)BestEffort(delegate{DeleteTree(backup);});
             if(legacy&&!KeptDrafts&&!Running(LegacyExe))BestEffort(delegate{DeleteTree(Legacy);});
             if(KeptDrafts)Log("Legacy drafts kept. Native shortcut installed. Legacy process was not interrupted.");
         }catch{
-            if(linkEdited&&!wasLink)BestEffort(delegate{Shortcut("delete");});
-            if(linkEdited&&wasLink&&market==LegacyMarket)BestEffort(delegate{Shortcut("legacy");});
             if(applied)BestEffort(delegate{Theme("restore");});
             if(registered)BestEffort(RemovePlugin);
             if(newMarket)BestEffort(RemoveMarket);
@@ -410,6 +391,7 @@ internal static class Setup {
     static void Remove(string market,bool plugin) {
         Step("正在退出流光");
         Stop(Exe);Stop(LegacyExe);
+        ConfigureLinks(false,true);
         if(File.Exists(Path.Combine(Data,"theme-original.json"))) {
             Step("正在还原原生深色外观");
             Theme("restore");
@@ -418,20 +400,31 @@ internal static class Setup {
         if (plugin) RemovePlugin();
         if (market!=null) RemoveMarket();
         Step("正在清理程序和本地缓存");
-        Shortcut("delete");
         DeleteTree(App);
         if(File.Exists(LegacyExe))DeleteTree(Legacy);
         Clean();
     }
     static void Work() {
         try {
-            Log(Uninstall ? "Uninstall" : "Install");
+            Log(Uninstall ? "Uninstall" : ShortcutsOnly ? (RestoreShortcuts ? "Restore shortcuts" : "Enable shortcuts") : "Install");
             Step("正在检查 Codex 桌面客户端");
             CheckFolder(Root);
             bool own=Owned();
             if (!own && (Directory.Exists(App) || Directory.Exists(Legacy) || File.Exists(Marker)))
                 throw new IOException("检测到未由此安装器创建的程序目录，已保留原文件。");
             if (!own && Uninstall) return;
+            CheckTree(Links);
+            if(ShortcutsOnly){
+                CheckFolder(App);
+                if(!own||(!RestoreShortcuts&&!File.Exists(Exe)))throw new IOException("先安装流光，再管理启动入口。");
+                if(!RestoreShortcuts){
+                    if(!File.Exists(Alias))throw new IOException("请先启用商店版 Codex 的 chatgpt-desktop.exe 应用执行别名。");
+                    Cli=GetCli();
+                }
+                ConfigureLinks(!RestoreShortcuts,false);
+                Log("OK");
+                return;
+            }
             CheckTree(App);CheckTree(Legacy);
             CheckTree(Data);
             Cli=GetCli();
@@ -452,29 +445,40 @@ internal static class Setup {
     }
     static int Gui(bool forceInstall) {
         bool exists=File.Exists(Marker);
+        bool enabled=exists&&new[]{"desktop-codex","start-codex","desktop-chatgpt","start-chatgpt"}
+            .Any(k=>File.Exists(Path.Combine(Links,k+".txt")))&&!File.Exists(Separate);
+        const string removal="将还原已备份的快捷方式，移除流光、本地插件和用量缓存。保留原版应用和对话。";
+        const string restore="恢复备份的原快捷方式，移除流光创建的直达入口。以后可用桌面「Codex 流光」单独开启美化。当前窗口和外观偏好保持不变。";
+        const string direct="将添加桌面和开始菜单「Codex」。已有的「Codex」或「ChatGPT」快捷方式仅在确认指向原版后才会备份并更新。保留商店原入口、任务栏固定项和自启动设置。";
+        const string normal="流光通过本机调试管道为原版 Codex 加载深蓝外观、输入增强和本机统计。首次安装会备份深色配色。";
         using (var form = new Form {
             Text=Name, StartPosition=FormStartPosition.CenterScreen, BackColor=Color.FromArgb(8,25,49),
-            ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(478,242),
+            ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(536,300),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
-            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光 3.2.1" : "安装流光 3.2.1", AutoSize=true, Left=24,Top=19,
+            var title=new Label { Text=Uninstall ? "卸载流光" : ShortcutsOnly ? (RestoreShortcuts?"恢复原入口":"启用直达") : exists ? "管理流光 3.2.2" : "安装流光 3.2.2", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
-            var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(198,221,249),
-                Text=Uninstall ? "移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。" :
-                     "原版 Codex 的深蓝动效、黑框白光、输入框彩边、对话字号和本机统计。专用快捷方式通过本机进程间调试管道加载。首次安装备份并更新深色配色。\n\n" + App, AutoEllipsis=true };
-            var progress=new ProgressBar { Visible=false, Left=30,Top=165,Width=418,Height=4,Style=ProgressBarStyle.Marquee };
+            var info=new Label { Left=27,Top=67,Width=482,Height=137, ForeColor=Color.FromArgb(198,221,249),
+                Text=Uninstall ? removal : ShortcutsOnly ? (RestoreShortcuts?restore:direct) :
+                     normal+"\n\n"+(enabled ? "直达已启用。点「恢复原入口」可以单独撤销快捷方式变更。原版商店入口、任务栏和自启动保持不变。" :
+                     File.Exists(Separate)?"已选用独立的「Codex 流光」。点「启用直达」可在桌面和开始菜单直接打开。":direct), AutoEllipsis=true };
+            var choose=new CheckBox {Left=30,Top=199,Width=469,Height=27,Checked=!File.Exists(Separate),
+                Visible=!Uninstall&&!ShortcutsOnly&&!exists, Text="直接从桌面和开始菜单打开增强版 Codex"};
+            choose.CheckedChanged+=delegate{info.Text=normal+"\n\n"+(choose.Checked?direct:"仅创建桌面「Codex 流光」，保留原来的快捷方式。");};
+            var progress=new ProgressBar { Visible=false, Left=30,Top=218,Width=476,Height=4,Style=ProgressBarStyle.Marquee };
             Func<string,int,Button> button=delegate(string caption,int left) {
-                var b=new Button {Left=left,Top=187,Height=34,Width=98,Text=caption,FlatStyle=FlatStyle.Flat,
+                var b=new Button {Left=left,Top=240,Height=36,Width=109,Text=caption,FlatStyle=FlatStyle.Flat,
                     BackColor=Color.FromArgb(26,55,90),Cursor=Cursors.Hand};
                 b.FlatAppearance.BorderSize=0;
                 return b;
             };
-            var primary=button(Uninstall ? "确认卸载" : exists ? "更新或重装" : "安装",350);
+            var primary=button(Uninstall ? "确认卸载" : ShortcutsOnly?"确认更改":exists ? "更新或重装" : "安装",397);
             primary.BackColor=Color.FromArgb(35,105,185);
-            var cancel=button("取消",242);
+            var cancel=button("取消",277);
             var uninstall=button("卸载",30);
-            uninstall.Visible=exists && !forceInstall && !Uninstall;
-            form.Controls.AddRange(new Control[]{title,info,progress,primary,cancel,uninstall});
+            var shortcuts=button(enabled?"恢复原入口":"启用直达",150);
+            uninstall.Visible=shortcuts.Visible=exists&&!forceInstall&&!Uninstall&&!ShortcutsOnly;
+            form.Controls.AddRange(new Control[]{title,info,choose,progress,primary,cancel,uninstall,shortcuts});
             bool working=false;
             Result=2;
             form.AcceptButton=primary;
@@ -484,16 +488,25 @@ internal static class Setup {
             uninstall.Click+=delegate {
                 Uninstall=true;
                 title.Text="卸载流光";
-                info.Text="移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。";
-                uninstall.Visible=false;
+                info.Text=removal;
+                uninstall.Visible=shortcuts.Visible=false;
                 primary.Text="确认卸载";
+            };
+            shortcuts.Click+=delegate {
+                RestoreShortcuts=enabled;
+                ShortcutsOnly=true;
+                title.Text=shortcuts.Text;
+                info.Text=enabled?restore:direct;
+                uninstall.Visible=shortcuts.Visible=false;
+                primary.Text="确认更改";
             };
             Step=delegate(string s) { form.Invoke(new Action(delegate { info.Text=s; })); };
             primary.Click+=delegate {
                 working=true;
-                primary.Visible=cancel.Visible=uninstall.Visible=false;
+                if(choose.Visible)DirectChoice=choose.Checked;
+                primary.Visible=cancel.Visible=uninstall.Visible=shortcuts.Visible=choose.Visible=false;
                 progress.Visible=true;
-                title.Text=Uninstall ? "正在卸载" : "正在安装";
+                title.Text=Uninstall ? "正在卸载" : ShortcutsOnly?"正在更改入口":"正在安装";
                 var worker=new Thread(delegate() {
                     Result=0;
                     Work();
@@ -504,10 +517,8 @@ internal static class Setup {
                         cancel.Text="完成";
                         cancel.Visible=true;
                         form.AcceptButton=cancel;
-                        title.Text=Result==0 ? Uninstall ? "已卸载流光" : "已安装流光" : "操作未完成";
-                        info.Text=Failure!=null ? Failure + "\n\n详细日志位于 " + LogFile :
-                          Uninstall ? "已完成清理，Codex 对话已保留。" :
-                          "保存工作并从托盘完全退出 Codex，再双击桌面「Codex 流光」。原快捷方式仍可用。\n\n" + (KeptDrafts?"旧版流光仍有任务或草稿，已原样保留。请保存后手动退出旧版。":"再次运行安装器即可卸载。");
+                        title.Text=Result==0 ? Uninstall ? "已卸载流光" : ShortcutsOnly?"已更新启动入口":"已安装流光" : "操作未完成";
+                        info.Text=Failure!=null ? Failure + "\n\n详细日志位于 " + LogFile : CompletionText();
                     }));
                 });
                 worker.SetApartmentState(ApartmentState.STA);
@@ -520,10 +531,12 @@ internal static class Setup {
     [STAThread]
     static int Main(string[] args) {
         var switches = new HashSet<string>(args,StringComparer.OrdinalIgnoreCase);
-        if (switches.Any(a=>!new[]{"/silent","/uninstall","/install"}.Contains(a,StringComparer.OrdinalIgnoreCase)) ||
-            (switches.Contains("/install") && switches.Contains("/uninstall"))) return 64;
+        if (switches.Any(a=>!new[]{"/silent","/uninstall","/install","/shortcuts","/restore-shortcuts"}.Contains(a,StringComparer.OrdinalIgnoreCase)) ||
+            switches.Count(a=>!String.Equals(a,"/silent",StringComparison.OrdinalIgnoreCase))>1) return 64;
         Silent=switches.Contains("/silent");
         Uninstall=switches.Contains("/uninstall");
+        RestoreShortcuts=switches.Contains("/restore-shortcuts");
+        ShortcutsOnly=RestoreShortcuts||switches.Contains("/shortcuts");
         bool first;
         using(var gate=new Mutex(true,@"Local\CodexLumi.Setup.1",out first)) {
             if(!first) { Log("Already running"); return 32; }

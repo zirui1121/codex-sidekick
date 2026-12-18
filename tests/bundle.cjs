@@ -179,6 +179,32 @@ test('changes from another window never undo the active scene or unrelated tunin
  assert.equal(next.looks.classic.brightness,60);assert.equal(next.period,'30')
  assert.deepEqual(bundle.options(next),next)
 })
+test('resume applies the reattached thread size in the same update, even in a background window',async()=>{
+ const {NativeSkin}=require('../client/paint.cjs')
+ const fake=new EventEmitter()
+ fake.stdio=[null,null,null,new PassThrough(),new PassThrough()]
+ const host=new NativeSkin(fake,path.join(__dirname,'missing-fixture'))
+ try{
+   host.link.ask=async()=>({targetInfos:[{type:'page',targetId:'qa',url:'app://-/index.html'}]})
+   await host.discover()
+   const view=host.windows.get('qa')
+   Object.assign(view,{live:true,session:'test',context:1,previous:host.prefs})
+   const id='00000000-0000-4000-a000-000000000001'
+   host.reading.values.set(id,135)
+   let active=false,size=100
+   view.evaluate=async expr=>{
+     if(expr===bundle.state)return {id:active?id:'',place:active?'thread':'',active,
+       visible:false,front:false,options:0,textSize:size,fontChanges:[],prefs:host.prefs,revision:2}
+     if(expr===bundle.action('show')){active=true;return true}
+     if(expr===bundle.reading(id,135,[])){size=135;return true}
+     throw Error('unexpected message')
+   }
+   await view.pulse()
+   assert(active)
+   assert.equal(size,135,'a resumed window must not wait for another poll before restoring its font')
+   assert.equal(view.failures,0)
+ }finally{fake.emit('exit')}
+})
 test('scene-only edits do not touch independent reading records or desktop preferences',()=>{
  const {NativeSkin}=require('../client/paint.cjs')
  const os=require('node:os'),crypto=require('node:crypto')

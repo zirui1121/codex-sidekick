@@ -120,6 +120,13 @@ class WindowSkin{
        if(!status)return
        this.live=true;this.version=0;this.lastPacket=''
      }
+     // Pausing unmounts the composer and clears its thread id. Reattach first,
+     // then sync the current thread's saved size and data in this same pulse.
+     if(!status.active&&!this.parent.paused){
+       if(!await this.action('show'))return
+       status=await this.evaluate(skin.state)
+       if(!status)return
+     }
      this.status=status;this.failures=0;this.front=!!status.front;this.visible=!!status.visible
      if(status.options!==this.version){
        const next=skin.options(status.prefs)
@@ -142,8 +149,7 @@ class WindowSkin{
        if(status.active)await this.action('pause')
        return
      }
-     if(!status.active){await this.action('show');return}
-     if(!this.visible||!status.place)return
+     if(!status.active||!this.visible||!status.place)return
      const parent=this.parent
      parent.refresh()
      const gen=[status.revision,status.id,parent.stamp].join('/')
