@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "lumi": {
+      "command": "__PYTHON__",
+      "args": [
+        "-I",
+        "-B",
+        "__APP__/bridge.py"
+      ],
+      "startup_timeout_sec": 8
+    }
+  }
+}

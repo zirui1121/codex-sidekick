@@ -1,0 +1,22 @@
+{
+  "name": "codex-lumi",
+  "version": "1.0.0",
+  "description": "流光 · 在 Windows 本机查看 Codex 用量、对话指标和增强写作面板。",
+  "author": {
+    "name": "Lumi Local"
+  },
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Lumi 流光",
+    "shortDescription": "本地用量、对话指标和可调大小的写作面板",
+    "longDescription": "配合 Windows 本地组件运行。启动时跟随 Codex 窗口，仅从本机读取统计，不会自动发送文字。",
+    "developerName": "Lumi Local",
+    "category": "Productivity",
+    "brandColor": "#83ABFF",
+    "defaultPrompt": [
+      "打开流光用量面板",
+      "查看近 7 天的本机 Codex 用量"
+    ]
+  }
+}

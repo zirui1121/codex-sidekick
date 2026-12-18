@@ -1,0 +1,20 @@
+{
+  "name": "lumi-local",
+  "interface": {
+    "displayName": "Lumi · 本地增强"
+  },
+  "plugins": [
+    {
+      "name": "codex-lumi",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex-lumi"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
