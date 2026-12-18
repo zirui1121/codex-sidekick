@@ -6,7 +6,7 @@ P=pathlib.Path
 root=P(__file__).resolve().parents[1]
 src=max((root/'build').glob('app-*'),key=lambda s:s.stat().st_mtime)
 test=root/'lab'/('install-'+uuid.uuid4().hex[:8])
-test.mkdir()
+test.mkdir(parents=True)
 profile=test/'用户 files';profile.mkdir()
 home=profile/'.codex';home.mkdir()
 data=profile/'CodexLumi/data'
@@ -20,12 +20,9 @@ assert template.count('Environment.GetFolderPath(Environment.SpecialFolder.Local
 assert template.count('Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)')==1
 template=template.replace('Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)', '@"'+str(profile)+'"')
 template=template.replace('Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)', '@"'+str(profile)+'"')
+template=template.replace('Path.Combine(Local,@"Microsoft', 'Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft')
 template=template.replace('Path.GetTempPath(), "CodexLumi-setup.log"','Local, "CodexLumi-setup.log"')
 (setup/'Setup.cs').write_text(template,encoding='utf8')
-stub=test/'Demo.cs'
-stub.write_text('class Demo {static int Main(string[] a){return a.Length==1 && (a[0]=="--quit"||a[0]=="--background")?0:3;}}',encoding='utf-8')
-csc=P(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-subprocess.run([str(csc),'/nologo','/target:winexe','/out:'+str(repo/'Lumi.exe'),str(stub)],check=True)
 config=home/'config.toml'
 config.write_text('[desktop]\nappearanceTheme = "dark"\n[desktop.appearanceDarkChromeTheme]\ncontrast = 48\nsurface = "#122131"\n',encoding='utf8')
 def setting():
@@ -34,7 +31,8 @@ initial=setting()
 env=dict(os.environ)
 env['CODEX_HOME']=str(home)
 env.pop('CODEX_THREAD_ID',None)
-env['TEMP']=env['TMP']=str(test)
+scratch=test/'temp';scratch.mkdir()
+env['TEMP']=env['TMP']=str(scratch)
 out=test/'Setup check.exe'
 subprocess.run(['pwsh','-NoLogo','-NoProfile','-File',str(setup/'build.ps1'),'-Payload',str(repo),'-OutFile',str(out)],check=True,env=env,stdout=subprocess.DEVNULL)
 def run(mode):
@@ -44,17 +42,54 @@ def run(mode):
     print((profile/'CodexLumi-setup.log').read_text('utf8')[-1300:])
     raise RuntimeError('installer failed')
 print('profile',test.name,flush=True)
+legacy='--busy' in sys.argv
+app=profile/'CodexLumi/app'
+if legacy:
+    # A running v2 guard refuses to exit until a simulated unsaved draft is saved.
+    app.mkdir(parents=True);data.mkdir(parents=True,exist_ok=True)
+    marker='CodexLumi.setup.1'
+    (app.parent/'.lumi-installed').write_text(marker)
+    (data/'.lumi-data').write_text(marker)
+    (data/'theme-original.json').write_text(json.dumps({'previous':initial['appearanceDarkChromeTheme']}))
+    (app/'native_theme.py').write_text('# simulated old version')
+    shutil.copytree(repo/'marketplace',app/'marketplace')
+    bundle=app/'marketplace/plugins/codex-lumi'
+    mcp=bundle/'.mcp.json'
+    mcp.write_text(mcp.read_text().replace('__PYTHON__',P(sys.executable).as_posix()).replace('__APP__',app.as_posix()))
+    meta=bundle/'.codex-plugin/plugin.json'
+    meta.write_text(meta.read_text(encoding='utf-8').replace('3.0.0','2.0.0'),encoding='utf-8')
+    source=test/'Unsaved.cs'
+    source.write_text('using System;using System.IO;using System.Threading;class Unsaved {static void Main(string[] a) { if(a.Length>0)return;var until=DateTime.UtcNow.AddSeconds(85);while(!File.Exists("saved") && DateTime.UtcNow<until)Thread.Sleep(100);}}')
+    csc=P(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    subprocess.run([str(csc),'/nologo','/target:winexe','/out:'+str(app/'Lumi.exe'),str(source)],check=True)
+    for args in [['marketplace','add',str(app/'marketplace')],['add','codex-lumi@lumi-local']]:
+        subprocess.run(['codex','plugin',*args,'--json'],env=env,cwd=test,check=True,stdout=subprocess.DEVNULL)
+    cmd='$w=New-Object -ComObject WScript.Shell;$l=$w.CreateShortcut("'+str(profile/'Codex 流光.lnk')+'");$l.TargetPath="'+str(app/'Lumi.exe')+'";$l.Save()'
+    subprocess.run(['pwsh','-NoProfile','-Command',cmd],check=True,cwd=test,env=env)
+    subprocess.run([sys.executable,'-B','-I',str(repo/'native_theme.py'),'apply',str(data)],cwd=test,env=env,check=True)
+    (data/'theme-original.json').write_text(json.dumps({'previous':initial['appearanceDarkChromeTheme']}))
+    old=subprocess.Popen([str(app/'Lumi.exe')],cwd=str(test),env=env,creationflags=subprocess.CREATE_NO_WINDOW)
 run('/install')
+if legacy:
+    assert old.poll() is None and (app/'Lumi.exe').is_file()
+    cmd='(New-Object -ComObject WScript.Shell).CreateShortcut("'+str(profile/'Codex 流光.lnk')+'").TargetPath'
+    assert P(subprocess.check_output(['pwsh','-NoProfile','-Command',cmd],env=env).decode('utf-8-sig').strip())==app.parent/'native/Lumi.exe'
+    assert 'Legacy drafts kept' in (profile/'CodexLumi-setup.log').read_text('utf8')
+    (test/'saved').touch();old.wait(timeout=8)
+    print("PASS guarded v2 draft process kept during migration",flush=True)
 assert (profile/'Codex 流光.lnk').is_file()
 assert (data/'theme-original.json').is_file()
-assert (profile/'CodexLumi/app/ui/controls.js').exists()
+assert (profile/'CodexLumi/native/skin/editor.js').exists()
+assert (data/'native/usage.json').exists()
+assert not (profile/'CodexLumi/native/service.py').exists()
 assert setting()['appearanceDarkChromeTheme']==json.loads((root/'client/theme.json').read_bytes())
 (data/'glass-options.json').write_text('{"simple":true}',encoding='utf-8')
-assert (home/'plugins/cache/lumi-local/codex-lumi/2.0.0/.mcp.json').is_file()
+assert (home/'plugins/cache/lumi-local/codex-lumi/3.0.0/.mcp.json').is_file()
 run('/install')
 assert (data/'glass-options.json').is_file()
+if legacy: assert not app.exists()
 run('/uninstall')
 assert not (profile/'Codex 流光.lnk').exists()
-assert not (profile/'CodexLumi/app').exists() and not data.exists()
+assert not (profile/'CodexLumi/native').exists() and not data.exists()
 assert setting()==initial
 print('PASS temporary install/upgrade/uninstall and exact palette restoration',flush=True)

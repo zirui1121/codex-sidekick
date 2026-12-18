@@ -86,7 +86,8 @@ class Stats(unittest.TestCase):
         self.assertEqual((t["input"], t["cached"], t["output"], t["total"], t["requests"]), (200,100,40,240,2))
         self.assertEqual((t["context"], t["window"], t["tps"]), (120,128000,5))
         self.assertEqual(r["periods"]["all"]["messages"], 2)
-        self.assertEqual(t["name"], "explicit name")
+        self.assertNotIn("name", t)
+        self.assertNotIn("explicit name", json.dumps(r))
         for file in self.cache.iterdir():
             self.assertNotIn("secret_", file.read_text("utf-8"))
             self.assertNotIn("response_key", file.read_text("utf-8"))
@@ -122,7 +123,8 @@ class Stats(unittest.TestCase):
         self.main.write_bytes(meta() + line("turn_context", {"model": "old"})
                               + context() + context() + context(220))
         t = self.result()["threads"][0]
-        self.assertEqual((t["name"],t["model"],t["total"],t["tps"]), ("fallback","old",240,None))
+        self.assertNotIn("name", t)
+        self.assertEqual((t["model"],t["total"],t["tps"]), ("old",240,None))
 
     def test_windows_and_unique_sessions(self):
         self.main.write_bytes(meta() + b"".join(response(str(d), seconds=-86400*d) for d in [0,6,7,29,30]))

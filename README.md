@@ -1,72 +1,53 @@
-# Lumi 流光 2.0.0
+# 流光 3.0 · Codex 原生界面增强源码
 
-Windows 桌面工作台、原生深色配色和本地 Codex 插件。最终用户操作见 [使用说明](Lumi-使用说明.md)。
+[使用说明](Lumi-使用说明.md) 与 [验证记录](Lumi-验证记录.md) 面向使用者。验证记录中的录屏和截图位于交付目录，另行提供。在 Windows x64 上构建。所有运行时代码都在本压缩包内，无需安装 npm 包或 Python 第三方包。
 
-## 编译与安装
+## 环境
 
-使用 Windows x64、PowerShell 7、.NET 8 SDK、.NET Framework 4.x 的 Windows 自带 C# 编译器，以及 Python 3.12 或更新版本。首次还原需要能访问 NuGet 或已有 `Microsoft.Web.WebView2 1.0.2903.40` 缓存。前端资源、图标、着色器与本地字体已包含，普通编译无需 Node.js。
+- Windows x64、PowerShell 7、.NET Framework 4.x 及其 C# 编译器
+- 通过 Windows 正式安装包安装的 Node.js 20+ x64、带 sqlite3 的 Python 3.12+
+- 安装及安装器集成测试还需要 Microsoft Store 版 Codex，且开启 `chatgpt-desktop.exe` 应用执行别名。`--busy` 额外需要命令行能找到 `codex`。
+- 实测版本为 `OpenAI.Codex 26.1209.5187.0`。窗口标记、启动别名和 Chromium 接口可能随更新变化。应用结构不匹配时，先从原入口正常启动。
 
-```powershell
-pwsh -NoProfile -File .\build.ps1 -OutFile .\Lumi-Setup.exe
-```
+## 构建与离线单元测试
 
-构建脚本只编译和打包。运行安装器后，它会在当前 Windows 用户的 LocalAppData 下部署程序，用商店版 Codex 的插件命令注册本地市场和插件，并生成桌面快捷方式。原生深色主题在首次安装或从 1.0 升级时备份并写入。安装器支持交互安装、修复与卸载。命令行使用 `/install /silent` 或 `/uninstall /silent`。本地程序与安装器均未作商业代码签名。
-
-```text
-Lumi.exe --show          打开或激活完整工作台
-Lumi.exe --dashboard     用量分析
-Lumi.exe --editor        写作面板
-Lumi.exe --background    原生窗口指标条和通知区
-Lumi.exe --quit          无运行中任务和未保存草稿时退出
-```
-
-## 程序结构
-
-- `lumi/App.cs` 管理单实例、托盘菜单、原生窗口识别和统计降频。`Native.cs` 通过 UI Automation 定位原生编辑器。`Ui.cs`、`Home.cs` 为独立写作面板、指标条和主页摘要。`dash/Dashboard.cs` 是缺少 WebView2 时的轻量后备看板。
-- `lumi/GlassWindow.cs` 是 WPF 和 WebView2 宿主。前端只装载本地映射的 `https://lumi.test/index.html`。限定来源和允许的动作，本机文件选择通过系统对话框，外部网址经确认后在默认浏览器打开。窗口处于后台且没有运行任务时降低 WebView2 的内存目标。参考 [WebView2 性能指南](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/performance)。
-- `ui/optics.js` 把场景与主要面板合并到一个 WebGL 2 上下文，使用同一张纹理、按圆角轮廓计算的折射方向、不同采样层级和方向性反光。位移、曝光和显示状态稳定后不请求连续帧。`ui/controls.js` 根据前景控件的尺寸缓存位移贴图。设计参考 [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs)。实现使用自有绘制逻辑。
-- `ui/app.js`、`chat.js`、`metrics.js`、`settings.js` 负责会话切换、中文输入法与光标、用量和外观。历史按页载入。离开视口的旧回复接近视口后再进行语法高亮和公式排版。消息先按 Markdown 处理并净化，原始 HTML 作为文本。
-- `client/service.py` 通过 `client/transport.py` 与随桌面客户端发布的 [Codex App Server](https://learn.chatgpt.com/docs/app-server) 使用标准流通信。只允许当前账户列出的本机会话。工作区写入与只读可切换，额外权限按需确认，不能完整显示的请求默认不授权。普通使用无需开监听端口。
-- `client/native_theme.py` 仅通过 Codex 配置接口更改 `desktop.appearanceDarkChromeTheme`，检查其他设置是否保留，并提供有条件还原。
-- `stats/stats.py` 以增量方式统计本机日志。`host.py` 读取仅含对话标识和路由类别的状态供原生指标条匹配。`bridge.py` 是插件的本地 MCP 入口，提供面板打开与汇总查询。插件不暴露提交任意消息的 MCP 工具。
-- `marketplace` 包含本地市场、插件清单、技能说明和由安装器填入路径的 MCP 模板。安装器源码在 `setup`。
-
-## 验证
+在解压后的根目录用 PowerShell 7 执行。
 
 ```powershell
-python -B .\stats\test_stats.py
-python -I -B .\tests\loopback.py
-pwsh -NoProfile -File .\tests\window.ps1
-python -I -B .\tests\loopback.py --window
-python -B .\tests\package.py
-python -I -B .\check_bridge.py
+.\build.ps1 -OutFile .\release\Lumi-Setup.exe
+node --test .\tests\bundle.cjs
+python -B -m unittest discover -s .\stats -p 'test_*.py' -v
+python -I -B .\tests\source.py .\release\Lumi-Source.zip
 ```
 
-- `loopback.py` 单独创建临时 CODEX_HOME、工作目录及本机回环测试服务。用真实 CLI 和模拟响应验证启动、流式更新、续聊、停止与两个写入端的占用判断。测试不使用账号密钥。测试完成后端口关闭。
-- `window.ps1` 编译调试宿主并在屏幕外测试，要求已有 Codex 本地记录和可用模型。检测当前对话时只输出计数。`loopback.py --window` 复用调试程序，在隔离配置下用真实工作台走发送、重开与停止。
-- `package.py` 必须在成功执行 `build.ps1` 后运行。测试将安装目标、桌面快捷方式和 Codex 配置重定向到临时目录，用不显示窗口的桩程序代替 Lumi 入口，验证实际注册、升级、卸载及主题恢复。`check_bridge.py` 针对当前用户已安装的版本。
-- 运行前端测试需要 Chrome 和 Playwright。`tests/mock.js` 只由测试加载。`gallery.py` 和 `demo.py` 默认使用示例数据，添加 `--aggregate` 才会在预览里显示本机统计汇总。视频脚本需要 FFmpeg。网页映射由浏览器测试拦截，本地源码不直接用 file 协议打开。
+`build.ps1` 编译托盘启动器，把运行时文件复制到新建的 `build\app-*`，做 JS 与 Python 语法检查，再调用 `setup\build.ps1` 编译包含载荷的安装器。交付的本地构建未签名。编译器元数据和压缩包时间可能变化，不要求两次编译的可执行文件逐字节相同。`tests\source.py` 只按固定清单打包源码并检查解压内容。
+
+## 集成测试
+
+先完成一次构建，再运行以下两条。各自使用独立的临时 Codex 主目录、快捷方式位置、模拟本地应用数据目录及测试版安装器。真实 Codex CLI 负责测试目录里的插件注册和配色读写。不要在安装器正在执行时同时运行两个集成测试。生成的临时档案保存在 `lab` 中，源码打包时自动排除。
 
 ```powershell
-python -m pip install --target .\lab\qa-lib playwright==1.66.0
-python -B .\tests\flow.py
-python -B .\tests\edge.py
-python -B .\tests\bench.py
-python -B .\tests\gallery.py
-python -B .\tests\demo.py
+python -B -X utf8 .\tests\package.py
+python -B -X utf8 .\tests\package.py --busy
 ```
 
-`bench.py` 在同一浏览器和样式下，对 18 轮、各含 50 行文字和 45 行代码的样本比较完整排版与延迟排版。先预热两轮，再交错执行七组。记录创建 DOM 并同步取得布局的耗时，不含网络、模型生成或原生窗口渲染。
+`--busy` 模拟 2.x 存在未保存的草稿，验证首次迁移保留旧版、旧版退出后下一次升级清理残留以及卸载还原。`check_bridge.py` 只供已经安装 3.0 的用户核对实际插件，会在终端打印最近 7 天的本机汇总。
 
-## 可选的素材重建
+## 结构与边界
 
-安装包直接使用 `ui` 中的现成素材。如需重新生成，本机需有 Chrome、Playwright 和 Node.js。
+| 路径 | 责任 |
+| --- | --- |
+| `launcher/Lumi.cs` | 只显示托盘菜单和必要的启动提示，处理同一用户的重复调用，等待用户自己退出已打开的原程序 |
+| `client/desktop.cjs` | 调用已注册的原版应用入口，启动本机增量统计。发布版沿用当前用户目录 |
+| `client/paint.cjs`、`skin/bundle.cjs` | 通过继承的调试管道匹配主页面，在隔离世界中加载固定的展示逻辑，筛选传入页面的本地统计字段 |
+| `skin/runtime.js`、`skin/shell.css` | 识别当前可见的主页和对话、清理隐藏页、布置主界面、支持暂停与恢复 |
+| `skin/editor.js` | 读取原生编辑器选区的几何位置，在组字和提交期间平滑移动辅助光标，提供可拖动上沿 |
+| `skin/light.js`、`skin/abyss.webp` | 使用单个 WebGL2 画布按需计算背景折射和高光。`skin/panel.jpg` 仅作示例图片 |
+| `skin/panel.js`、`skin/panel.css` | 在 Shadow DOM 中展示趋势、模型、活跃及会话指标 |
+| `stats/stats.py`、`watch.py` | 从本机事件日志制作增量索引，保留未写完的行供下次读取。随展示进程退出 |
+| `bridge.py`、`marketplace` | 本地插件只提供 `lumi_summary` 和 `lumi_open`。分别用于返回汇总和请求定位原界面 |
+| `client/native_theme.py`、`client/transport.py` | 通过 Codex 的本地配置接口备份、应用与恢复深色配色 |
+| `setup/Setup.cs` | 检查依赖和安装目录、迁移旧版、注册本地插件与桌面快捷方式、卸载及恢复 |
 
-```powershell
-python -B .\lab\art.py
-python -B .\lab\icon.py
-npm install --prefix .\lab --no-save lucide@0.562.0 esbuild@0.27.3 dompurify@3.5.1 highlight.js@11.11.1 katex@0.16.27 marked@18.4.1
-node .\lab\vendor.cjs
-```
+流光需要一个具备页面执行能力的本机进程间管道。发布代码没有本地 HTTP 调试服务、远程页面脚本入口、录屏功能或管理对话的 RPC。修改展示层时，保留主页面和窗口校验、指令白名单、选区及减少动态效果下的系统光标回退。检查安装包时可使用交付目录的 `SHA256SUMS.txt` 对照。
 
-第三方图标、排版库和字体许可随 `ui/vendor/NOTICES.txt` 分发。打包源码不包含用户配置、使用量索引、应用浏览器缓存、会话正文、编译目录和依赖安装目录。

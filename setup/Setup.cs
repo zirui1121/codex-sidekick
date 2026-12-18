@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
 
 internal static class Setup {
     const string Name = "Codex 流光";
@@ -22,7 +22,12 @@ internal static class Setup {
     const string MarkerId = "CodexLumi.setup.1";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Root = Path.Combine(Local, "CodexLumi");
-    static readonly string App = Path.Combine(Root, "app");
+    static readonly string App = Path.Combine(Root, "native");
+    static readonly string Legacy = Path.Combine(Root,"app");
+    static readonly string LegacyExe=Path.Combine(Legacy,"Lumi.exe");
+    static readonly string LegacyMarket=Path.Combine(Legacy,"marketplace");
+    static readonly string Alias=Path.Combine(Local,@"Microsoft\WindowsApps\OpenAI.Codex_2p2nqsd0c76g0\chatgpt-desktop.exe");
+    static bool KeptDrafts;
     static readonly string Data = Path.Combine(Root, "data");
     static readonly string Marker = Path.Combine(Root, ".lumi-installed");
     static readonly string Exe = Path.Combine(App, "Lumi.exe");
@@ -64,10 +69,10 @@ internal static class Setup {
         if (!Directory.Exists(path)) return;
         string leaf = Path.GetFileName(path);
         if (!Same(Path.GetDirectoryName(path), Root) ||
-            !(leaf == "app" || leaf == "data" || leaf.StartsWith("stage-") || leaf.StartsWith("old-")))
+            !(leaf == "native" || leaf == "app" || leaf == "data" || leaf.StartsWith("stage-") || leaf.StartsWith("old-")))
             throw new IOException("拒绝清理安装目录以外的路径。");
         CheckFolder(Root);
-        if ((leaf == "app" || leaf == "data") && !Owned()) throw new IOException("安装标记丢失。");
+        if ((leaf == "native" || leaf == "app" || leaf == "data") && !Owned()) throw new IOException("安装标记丢失。");
         CheckTree(path);
         Directory.Delete(path, true);
     }
@@ -140,6 +145,27 @@ internal static class Setup {
         }
         throw new FileNotFoundException("未找到可用的 Python 3.12 或更高版本。请安装含 sqlite3 的 Python 后重试。");
     }
+    static string GetNode(){
+        // Only use a registered or machine-wide Node.js installation for the style helper.
+        var dirs=new List<string>{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"nodejs")};
+        foreach(var hive in new[]{Registry.LocalMachine,Registry.CurrentUser}) {
+            using(var reg=hive.OpenSubKey(@"SOFTWARE\Node.js")){
+                var folder=reg==null?null:reg.GetValue("InstallPath") as string;
+                if(!String.IsNullOrEmpty(folder))dirs.Add(folder);
+            }
+        }
+        foreach(var d in dirs.Distinct(StringComparer.OrdinalIgnoreCase)){
+            if(!Path.IsPathRooted(d))continue;
+            var file=Path.Combine(d,"node.exe");
+            if(!File.Exists(file))continue;
+            try{
+                var version=Run(file,"--version",5000).TrimStart('v');
+                Version v;
+                if(Version.TryParse(version,out v)&&v.Major>=20)return file;
+            }catch{}
+        }
+        throw new IOException("请安装 Node.js 20 或更新版本（Windows x64 正式版）。");
+    }
     static string Codex(string command) {
         Log("codex plugin " + command);
         return Run(Cli,"plugin " + command + " --json");
@@ -150,22 +176,24 @@ internal static class Setup {
         if (!rows.TryGetValue(key,out list) || !(list is System.Collections.IEnumerable)) throw new IOException("Codex 插件命令返回了未知格式。");
         foreach (var row in (System.Collections.IEnumerable)list) yield return (Dictionary<string,object>)row;
     }
-    static bool CheckMarket() {
+    static string CheckMarket() {
         foreach (var r in Rows("marketplace list","marketplaces")) {
             if (Convert.ToString(r["name"]) != "lumi-local") continue;
-            if (!Same(Convert.ToString(r["root"]),Market)) throw new IOException("此电脑已有同名的 lumi-local 插件市场，已保留原配置。");
-            return true;
+            string folder=Convert.ToString(r["root"]);
+            if (Same(folder,Market)) return Market;
+            if (Owned() && File.Exists(LegacyExe) && Same(folder,LegacyMarket)) return LegacyMarket;
+            throw new IOException("此电脑已有同名的 lumi-local 插件市场，已保留原配置。");
         }
-        return false;
+        return null;
     }
     static bool HasPlugin() {
         return Rows("list --marketplace lumi-local","installed").Any(r=>Convert.ToString(r["pluginId"]) == PluginId);
     }
-    static void AddMarket() { Codex("marketplace add \"" + Market + "\""); }
+    static void AddMarket(string source) { Codex("marketplace add \"" + source + "\""); }
     static void AddPlugin() { Codex("add " + PluginId); }
     static void RemovePlugin() { Codex("remove " + PluginId); }
     static void RemoveMarket() { Codex("marketplace remove lumi-local"); }
-    static void Extract(string target,string python) {
+    static void Extract(string target,string python,string node) {
         Directory.CreateDirectory(target);
         using (var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
         using (var zip=new ZipArchive(stream,ZipArchiveMode.Read)) {
@@ -184,8 +212,8 @@ internal static class Setup {
         var mp=Path.Combine(target,@"marketplace\.agents\plugins\marketplace.json");
         var mcp=Path.Combine(target,@"marketplace\plugins\codex-lumi\.mcp.json");
         if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp) ||
-           !File.Exists(Path.Combine(target,"service.py")) || !File.Exists(Path.Combine(target,@"ui\index.html")) ||
-           !File.Exists(Path.Combine(target,@"runtimes\win-x64\native\WebView2Loader.dll")))
+           !File.Exists(Path.Combine(target,@"client\desktop.cjs")) || !File.Exists(Path.Combine(target,@"skin\bundle.cjs")) ||
+           !File.Exists(Path.Combine(target,@"skin\editor.js")) || !File.Exists(Path.Combine(target,"watch.py")))
             throw new IOException("安装包缺少必要文件。");
         var config=File.ReadAllText(mcp,Utf8);
         if(!config.Contains("__PYTHON__") || !config.Contains("__APP__")) throw new IOException("安装包中的 MCP 配置缺少路径占位符。");
@@ -193,6 +221,7 @@ internal static class Setup {
         Json.DeserializeObject(config);
         File.WriteAllText(mcp,config,Utf8);
         File.WriteAllText(Path.Combine(target,"python.txt"),python,Utf8);
+        File.WriteAllText(Path.Combine(target,"node.txt"),node,Utf8);
     }
     // Called only on the STA thread hosting the installer.
     static void Shortcut(string operation) {
@@ -201,124 +230,129 @@ internal static class Setup {
             throw new IOException("桌面快捷方式路径异常。");
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic link=shell.CreateShortcut(Link);
-        if (File.Exists(Link) && !Same((string)link.TargetPath,Exe)) {
+        if (File.Exists(Link) && !Same((string)link.TargetPath,Exe) && !(Owned() && Same((string)link.TargetPath,LegacyExe))) {
             if (operation=="delete") return;
             throw new IOException("桌面已有同名快捷方式，已保留原文件。");
         }
         if(operation=="delete") { File.Delete(Link); return; }
-        if(operation=="create") {
-            link.TargetPath=Exe;
+        if(operation=="create" || operation=="legacy") {
+            bool legacy=operation=="legacy";
+            link.TargetPath=legacy?LegacyExe:Exe;
             link.Arguments="--show";
-            link.WorkingDirectory=App;
-            link.Description="Lumi 流光 · 深海蓝工作台";
-            link.IconLocation=Exe + ",0";
+            link.WorkingDirectory=legacy?Legacy:App;
+            link.Description=legacy?"Lumi 流光":"打开原版 Codex，载入流光深蓝美化与输入增强";
+            link.IconLocation=(legacy?LegacyExe:Exe) + ",0";
             link.Save();
         }
     }
-    static void Stop() {
-        if (!File.Exists(Exe)) return;
-        Run(Exe, "--quit", 12000);
-        var watch=Stopwatch.StartNew();
-        while(true) {
-            bool active=false;
-            foreach(var p in Process.GetProcessesByName("Lumi")) {
-                using(p) {
-                    try {if(!p.HasExited && Same(p.MainModule.FileName,Exe)) active=true;}
-                    catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-                }
-            }
-            if (!active) return;
-            if (watch.ElapsedMilliseconds > 8000) throw new IOException("流光仍在运行。请先保留草稿并等待任务结束，然后从托盘退出流光再试。");
-            Thread.Sleep(100);
+    static bool Running(string exe){
+        foreach(var p in Process.GetProcessesByName("Lumi"))using(p){
+            try{if(!p.HasExited && Same(p.MainModule.FileName,exe))return true;}
+            catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
         }
+        return false;
     }
-    static void Start() {
-        using(var p=Process.Start(new ProcessStartInfo(Exe,"--background") { UseShellExecute=false, WorkingDirectory=App, CreateNoWindow=true })) {
-            if(p.WaitForExit(650) && p.ExitCode!=0) throw new IOException("流光未能正常启动。");
-        }
+    static bool Stop(string exe,bool optional=false) {
+        if (!File.Exists(exe)||!Running(exe))return true;
+        Run(exe,"--quit",10000);
+        var watch=Stopwatch.StartNew();
+        while(Running(exe)&&watch.ElapsedMilliseconds<(optional?2200:5000))Thread.Sleep(115);
+        if(!Running(exe))return true;
+        if(optional)return false;
+        if(exe==LegacyExe)throw new IOException("旧版流光还有未保存的草稿或任务。先保存并退出旧版，再卸载。");
+        throw new IOException("请在 Codex 的文件菜单或系统托盘中完全退出后再操作。没有强行关闭任何窗口。");
+    }
+    static void WarmIndex(string python){
+        string dir=Path.Combine(Data,"native");
+        Directory.CreateDirectory(dir);
+        string index=Path.Combine(dir,"usage-index.json"),prior=Path.Combine(Data,"usage-index.json");
+        if(!File.Exists(index)&&File.Exists(prior))File.Copy(prior,index);
+        Run(python,"-I -B \""+Path.Combine(App,"stats.py")+"\" --cache \""+dir+"\"",95000);
     }
     static readonly string DataMarker = Path.Combine(Data, ".lumi-data");
     static void Theme(string mode) {
-        var file=Path.Combine(App,"native_theme.py");
+        var themedir=File.Exists(Exe)?App:Legacy;
+        var file=Path.Combine(themedir,"native_theme.py");
         if (!File.Exists(file)) return;
-        string python=File.ReadAllText(Path.Combine(App,"python.txt"),Utf8).Trim();
+        string python=File.ReadAllText(Path.Combine(themedir,"python.txt"),Utf8).Trim();
         if(!File.Exists(python))python=GetPython();
         var line=Run(python,"-I -B \""+file+"\" "+mode+" \""+Data+"\"",40000);
         Log("Native dark palette " + mode + " " + line);
     }
-    static void Install(bool own,bool market,bool plugin) {
-        Step("正在检查 Python 运行环境");
-        var runtimes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"dotnet\shared\Microsoft.WindowsDesktop.App");
-        if(!Directory.Exists(runtimes)||!Directory.GetDirectories(runtimes,"8.*").Any())
-            throw new IOException("需要 Microsoft .NET 8 桌面运行时 x64。");
-        var python = GetPython();
+    static void Install(bool own,string market,bool plugin) {
+        Step("正在检查本机运行环境");
+        if(!File.Exists(Alias))throw new IOException("请启用商店版 Codex 的 Windows 应用执行别名 chatgpt-desktop.exe。");
+        string python=GetPython(),node=GetNode();
         Shortcut("check");
         var stage=Path.Combine(Root,"stage-"+Guid.NewGuid().ToString("N"));
         var backup=Path.Combine(Root,"old-"+Guid.NewGuid().ToString("N"));
-        bool moved=false, deployed=false, oldRemoved=false, madeLink=false, stopped=false, registered=false;
+        bool moved=false,deployed=false,oldRemoved=false,oldMarketRemoved=false,newMarket=false,registered=false;
+        bool wasLink=File.Exists(Link),linkEdited=false,applied=false;
+        bool legacy=File.Exists(LegacyExe);
         try {
-            Step("正在准备程序和本地插件");
-            Extract(stage,python);
-            if (own) { Step("正在退出旧版流光"); Stop(); stopped=true; }
-            if (plugin) { RemovePlugin(); oldRemoved=true; }
-            if (!own) {
-                File.WriteAllText(Marker,MarkerId,Utf8);
-                if (!Directory.Exists(Data)) {
-                    Directory.CreateDirectory(Data);
-                    File.WriteAllText(DataMarker,MarkerId,Utf8);
-                }
+            Step("正在准备原生外观组件");
+            Extract(stage,python,node);
+            if(own&&File.Exists(Exe))Stop(Exe);
+            if(own&&legacy){
+                Step("正在保护旧版流光中未发送的草稿");
+                KeptDrafts=!Stop(LegacyExe,true);
             }
-            if (Directory.Exists(App)) { Directory.Move(App,backup); moved=true; }
-            Directory.Move(stage,App);
-            deployed=true;
+            if(plugin){RemovePlugin();oldRemoved=true;}
+            if(market==LegacyMarket){RemoveMarket();oldMarketRemoved=true;}
+            if(!own)File.WriteAllText(Marker,MarkerId,Utf8);
+            if(!Directory.Exists(Data)){
+                Directory.CreateDirectory(Data);
+                File.WriteAllText(DataMarker,MarkerId,Utf8);
+            }
+            if(Directory.Exists(App)){Directory.Move(App,backup);moved=true;}
+            Directory.Move(stage,App);deployed=true;
+            Run(Exe,"--check",7000);
             Step("正在向 Codex 注册本地插件");
-            if (!market) AddMarket();
-            AddPlugin();
-            registered=true;
-            if (!HasPlugin()) throw new IOException("Codex 尚未确认插件已安装。");
-            madeLink=!File.Exists(Link);
-            Shortcut("create");
-            if(!own || !File.Exists(Path.Combine(backup,"native_theme.py"))) {
-                Step("正在配置原生深色外观");
-                BestEffort(delegate { Theme("apply"); });
+            if(market!=Market){AddMarket(Market);newMarket=true;}
+            AddPlugin();registered=true;
+            if(!HasPlugin()||CheckMarket()!=Market)throw new IOException("Codex 尚未确认插件已安装。");
+            if(!own||(!moved&&!File.Exists(Path.Combine(Legacy,"native_theme.py")))){
+                Step("正在配置原生深色配色");
+                BestEffort(delegate{Theme("apply");applied=true;});
             }
-            Step("正在启动流光");
-            Start();
-            if (moved) BestEffort(delegate { DeleteTree(backup); });
-        } catch {
-            if (madeLink) BestEffort(delegate { Shortcut("delete"); });
-            if (deployed) {
-                if (!own) BestEffort(delegate { Theme("restore"); });
-                if (registered) BestEffort(RemovePlugin);
-                if (!market) BestEffort(delegate { if (CheckMarket()) RemoveMarket(); });
-                BestEffort(delegate { DeleteTree(App); });
-            }
-            if (moved) BestEffort(delegate { Directory.Move(backup,App); });
-            if (oldRemoved && File.Exists(Exe)) BestEffort(AddPlugin);
-            if (stopped && File.Exists(Exe)) BestEffort(Start);
-            if (!own && !Directory.Exists(App) && Owned()) BestEffort(Clean);
+            Step("正在整理本机用量");
+            BestEffort(delegate{WarmIndex(python);});
+            Shortcut("create");linkEdited=true;
+            if(moved)BestEffort(delegate{DeleteTree(backup);});
+            if(legacy&&!KeptDrafts&&!Running(LegacyExe))BestEffort(delegate{DeleteTree(Legacy);});
+            if(KeptDrafts)Log("Legacy drafts kept. Native shortcut installed. Legacy process was not interrupted.");
+        }catch{
+            if(linkEdited&&!wasLink)BestEffort(delegate{Shortcut("delete");});
+            if(linkEdited&&wasLink&&market==LegacyMarket)BestEffort(delegate{Shortcut("legacy");});
+            if(applied)BestEffort(delegate{Theme("restore");});
+            if(registered)BestEffort(RemovePlugin);
+            if(newMarket)BestEffort(RemoveMarket);
+            if(deployed)BestEffort(delegate{DeleteTree(App);});
+            if(moved)BestEffort(delegate{Directory.Move(backup,App);});
+            if(oldMarketRemoved)BestEffort(delegate{AddMarket(LegacyMarket);});
+            if(oldRemoved)BestEffort(AddPlugin);
+            if(!own&&!Directory.Exists(App)&&Owned())BestEffort(Clean);
             throw;
-        } finally {
-            BestEffort(delegate { DeleteTree(stage); });
-        }
+        }finally{BestEffort(delegate{DeleteTree(stage);});}
     }
     static void Clean() {
         if (File.Exists(DataMarker) && File.ReadAllText(DataMarker,Utf8).Trim() == MarkerId) DeleteTree(Data);
         File.Delete(Marker);
     }
-    static void Remove(bool market,bool plugin) {
+    static void Remove(string market,bool plugin) {
         Step("正在退出流光");
-        Stop();
+        Stop(Exe);Stop(LegacyExe);
         if(File.Exists(Path.Combine(Data,"theme-original.json"))) {
             Step("正在还原原生深色外观");
             Theme("restore");
         }
         Step("正在移除 Codex 本地插件");
         if (plugin) RemovePlugin();
-        if (market) RemoveMarket();
+        if (market!=null) RemoveMarket();
         Step("正在清理程序和本地缓存");
         Shortcut("delete");
         DeleteTree(App);
+        if(File.Exists(LegacyExe))DeleteTree(Legacy);
         Clean();
     }
     static void Work() {
@@ -327,14 +361,14 @@ internal static class Setup {
             Step("正在检查 Codex 桌面客户端");
             CheckFolder(Root);
             bool own=Owned();
-            if (!own && (Directory.Exists(App) || File.Exists(Marker)))
+            if (!own && (Directory.Exists(App) || Directory.Exists(Legacy) || File.Exists(Marker)))
                 throw new IOException("检测到未由此安装器创建的程序目录，已保留原文件。");
             if (!own && Uninstall) return;
-            CheckTree(App);
+            CheckTree(App);CheckTree(Legacy);
             CheckTree(Data);
             Cli=GetCli();
-            bool market=CheckMarket(), plugin=HasPlugin();
-            if (!own && (market || plugin)) throw new IOException("检测到同名插件或本地市场，已保留原配置。");
+            string market=CheckMarket();bool plugin=HasPlugin();
+            if (!own && (market!=null || plugin)) throw new IOException("检测到同名插件或本地市场，已保留原配置。");
             if (Uninstall) Remove(market,plugin);
             else Install(own,market,plugin);
             Log("OK");
@@ -358,8 +392,8 @@ internal static class Setup {
             var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光" : "安装流光", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
             var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(198,221,249),
-                Text=Uninstall ? "将移除深海蓝工作台、本地插件、快捷方式和流光缓存。若原生深色配色仍由流光设置，将自动还原。保留 Codex 对话。" :
-                     "安装深海蓝工作台、Codex 本地插件和桌面快捷方式。首次安装会备份并更新原生深色配色，可在设置中还原。\n\n" + App, AutoEllipsis=true };
+                Text=Uninstall ? "移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。" :
+                     "给原版 Codex 添加深蓝样式、输入增强和本机统计。通过专用快捷方式与进程间调试管道加载，无需网络端口。首次安装备份并更新深色配色。\n\n" + App, AutoEllipsis=true };
             var progress=new ProgressBar { Visible=false, Left=30,Top=165,Width=418,Height=4,Style=ProgressBarStyle.Marquee };
             Func<string,int,Button> button=delegate(string caption,int left) {
                 var b=new Button {Left=left,Top=187,Height=34,Width=98,Text=caption,FlatStyle=FlatStyle.Flat,
@@ -382,7 +416,7 @@ internal static class Setup {
             uninstall.Click+=delegate {
                 Uninstall=true;
                 title.Text="卸载流光";
-                info.Text="将移除深海蓝工作台、本地插件、快捷方式和流光缓存。若原生深色配色仍由流光设置，将自动还原。保留 Codex 对话。";
+                info.Text="移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。";
                 uninstall.Visible=false;
                 primary.Text="确认卸载";
             };
@@ -405,7 +439,7 @@ internal static class Setup {
                         title.Text=Result==0 ? Uninstall ? "已卸载流光" : "已安装流光" : "操作未完成";
                         info.Text=Failure!=null ? Failure + "\n\n详细日志位于 " + LogFile :
                           Uninstall ? "已完成清理，Codex 对话已保留。" :
-                          "流光已启动。双击桌面上的「Codex 流光」打开深海蓝工作台。原生配色和插件可在下次启动 Codex 时加载。\n\n再次运行此程序即可卸载。";
+                          "保存工作并从托盘完全退出 Codex，再双击桌面「Codex 流光」。原快捷方式仍可用。\n\n" + (KeptDrafts?"旧版流光仍有任务或草稿，已原样保留。请保存后手动退出旧版。":"再次运行安装器即可卸载。");
                     }));
                 });
                 worker.SetApartmentState(ApartmentState.STA);

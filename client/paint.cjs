@@ -1,0 +1,207 @@
+'use strict'
+// This module only styles the existing application renderer. The transport is an
+// inherited, private pipe pair. There is no HTTP service or page-to-Node binding.
+const fs=require('node:fs'),path=require('node:path'),{StringDecoder}=require('node:string_decoder')
+const skin=require('../skin/bundle.cjs')
+const APP_PAGE=/^app:\/\/-\/index\.html(?:[?#].*)?$/
+const readJSON=file=>{try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return null}}
+const writeJSON=(file,value)=>{
+ const temp=file+'.'+process.pid+'.next'
+ fs.writeFileSync(temp,JSON.stringify(value),'utf8')
+ fs.renameSync(temp,file)
+}
+const METHODS=new Set(['Browser.getVersion','Target.getTargets','Target.attachToTarget','Target.detachFromTarget','Page.getFrameTree','Page.createIsolatedWorld','Runtime.evaluate'])
+class Pipe{
+ constructor(child){
+   const [,,,writer,reader]=child.stdio
+   this.writer=writer;this.pending=new Map();this.id=0;this.gone=false
+   const u=new StringDecoder('utf8')
+   let buf=''
+   reader.on('data',chunk=>{
+     buf+=u.write(chunk)
+     let end
+     while((end=buf.indexOf('\0'))>=0){
+       const raw=buf.slice(0,end);buf=buf.slice(end+1)
+       let msg
+       try{msg=JSON.parse(raw)}catch{continue}
+       if(Number.isInteger(msg.id)&&this.pending.has(msg.id)){
+         const finish=this.pending.get(msg.id)
+         this.pending.delete(msg.id)
+         finish(msg.error?null:msg.result)
+       }
+     }
+     if(buf.length>12582912)buf=''
+   })
+   const end=()=>{
+     this.gone=true
+     for(const finish of this.pending.values())finish(null)
+     this.pending.clear()
+   }
+   reader.on('end',end);reader.on('error',end);writer.on('error',end);child.once('exit',end)
+ }
+ ask(method,params={},sessionId,timeout=5500){
+   if(this.gone||this.writer.destroyed||!METHODS.has(method))return Promise.reject(Error('pipe'))
+   return new Promise((ok,no)=>{
+     const id=++this.id
+     const timer=setTimeout(()=>{this.pending.delete(id);no(Error('timeout'))},timeout)
+     this.pending.set(id,value=>{clearTimeout(timer);if(value==null)no(Error('unavailable'));else ok(value)})
+     const data=JSON.stringify({id,method,params,sessionId})+'\0'
+     try{this.writer.write(data)}catch{this.pending.delete(id);clearTimeout(timer);no(Error('pipe'))}
+   })
+ }
+}
+class WindowSkin{
+ constructor(link,target,parent){
+   this.link=link;this.target=target;this.parent=parent
+   this.session=null;this.context=0;this.live=false;this.lastPacket='';this.version=0
+   this.front=false;this.visible=true;this.status=null;this.failures=0;this.nextVisit=0
+ }
+ ask(method,params){return this.link.ask(method,params,this.session)}
+ async evaluate(expression){
+   const msg=await this.ask('Runtime.evaluate',{expression,contextId:this.context,returnByValue:true,silent:true,includeCommandLineAPI:false,userGesture:false})
+   if(msg.exceptionDetails)throw Error('script')
+   return msg.result?.value
+ }
+ async prepare(){
+   if(!this.session){
+      const r=await this.link.ask('Target.attachToTarget',{targetId:this.target,flatten:true})
+      this.session=r.sessionId
+   }
+   if(!this.context){
+     const result=await this.ask('Page.getFrameTree')
+     const frame=result.frameTree.frame
+     if(frame.parentId||!APP_PAGE.test(frame.url))throw Error('not application')
+     const world=await this.ask('Page.createIsolatedWorld',{frameId:frame.id,worldName:'Lumi.Native.Visuals.3'})
+     this.context=world.executionContextId
+   }
+   if(!Number.isInteger(this.context)||this.context<1)throw Error('context')
+ }
+ async pulse(){
+   if(this.nextVisit>Date.now())return
+   try{
+     await this.prepare()
+     let status=this.live?await this.evaluate(skin.state):null
+     if(!status){
+       this.live=false
+       if(this.parent.paused||!await this.evaluate(skin.check))return
+       status=await this.evaluate(skin.init(this.parent.prefs))
+       if(!status)return
+       this.live=true;this.version=0;this.lastPacket=''
+     }
+     this.status=status;this.failures=0;this.front=!!status.front;this.visible=!!status.visible
+     if(status.options!==this.version){
+       this.version=status.options
+       this.parent.setOptions(status.prefs)
+     }
+     if(this.parent.paused){
+       if(status.active)await this.action('pause')
+       return
+     }
+     if(!status.active){await this.action('show');return}
+     if(!this.visible||!status.place)return
+     const parent=this.parent
+     parent.refresh()
+     const gen=[status.revision,status.id,parent.stamp].join('/')
+     if(this.lastPacket!==gen&&parent.overview){
+       const data=skin.select(parent.raw,status.id,parent.overview)
+       if(await this.evaluate(skin.packet(data,status.revision)))this.lastPacket=gen
+     }
+   }catch{
+     this.failures++;this.nextVisit=Date.now()+Math.min(12000,400*this.failures)
+     this.context=0;this.live=false;this.status=null
+     // A reload invalidates the isolated world. Retry the same target before reattaching.
+     if(this.failures%3===0)await this.disconnect()
+   }
+ }
+ async action(cmd){
+   if(!this.context||!this.live)return false
+   if(cmd==='pause')this.lastPacket=''
+   try{return !!await this.evaluate(skin.action(cmd))}catch{return false}
+ }
+ async disconnect(){
+   const sessionId=this.session
+   this.context=0;this.session=null;this.live=false
+   if(sessionId)try{await this.link.ask('Target.detachFromTarget',{sessionId},undefined,800)}catch{}
+ }
+}
+class NativeSkin{
+ constructor(child,data,report=()=>{}){
+   this.child=child;this.data=data;this.report=report
+   this.link=new Pipe(child);this.windows=new Map()
+   this.next=0;this.timer=null;this.busy=false;this.ended=false;this.command='';this.paused=false
+   this.file=path.join(data,'usage.json');this.settings=path.join(data,'native-options.json')
+   this.prefs=skin.options(readJSON(this.settings))
+   this.raw=null;this.overview=null;this.stamp='';this.last=''
+   this.child.once('exit',()=>this.stop())
+ }
+ setOptions(prefs){
+   this.prefs=skin.options(prefs)
+   try{writeJSON(this.settings,this.prefs)}catch{}
+ }
+ refresh(){
+   try{
+     const stat=fs.statSync(this.file),stamp=stat.mtimeMs+'-'+stat.size
+     if(stamp===this.stamp||stat.size>64000000)return
+     const raw=readJSON(this.file),overview=skin.summarize(raw)
+     if(!overview)return
+     this.raw=raw;this.overview=overview;this.stamp=stamp
+   }catch{}
+ }
+ async discover(){
+   const {targetInfos}=await this.link.ask('Target.getTargets',{filter:[{type:'page'}]})
+   const active=new Set()
+   for(const info of targetInfos){
+     if(info.type!=='page'||!APP_PAGE.test(info.url))continue
+     active.add(info.targetId)
+     if(!this.windows.has(info.targetId))this.windows.set(info.targetId,new WindowSkin(this.link,info.targetId,this))
+   }
+   for(const [target,w] of this.windows){
+     if(!active.has(target)){this.windows.delete(target);void w.disconnect()}
+   }
+   this.next=Date.now()+((active.size>0)?4400:1100)
+ }
+ status(code){
+   if(this.last!==code){this.last=code;this.report(code)}
+ }
+ dispatch(cmd){
+   if(!['dashboard','editor','show','pause'].includes(cmd))return
+   this.paused=cmd==='pause';this.command=cmd;this.until=Date.now()+13000
+   this.next=0
+   for(const w of this.windows.values())w.nextVisit=0
+   clearTimeout(this.timer)
+   if(!this.busy)this.timer=setTimeout(()=>this.poll(),25)
+ }
+ async poll(){
+   if(this.busy||this.ended)return
+   this.busy=true
+   let delay=1050
+   try{
+     if(this.link.gone){this.status('disconnected');return}
+     if(this.next<=Date.now())await this.discover()
+     const all=Array.from(this.windows.values())
+     await Promise.all(all.map(w=>w.pulse()))
+     if(this.ended)return
+     const front=all.find(t=>t.front&&t.live)||all.find(t=>t.visible&&t.live)||all.find(t=>t.live)
+     if(this.command){
+       const key=this.command
+       if(key==='pause'||key==='show'||Date.now()>this.until||front&&await front.action(key)){
+          if(this.command===key)this.command=''
+       }
+     }
+     if(this.paused){this.status('paused');delay=3200}
+     else if(front){
+       this.status(front.status?.optics?'glass':front.status?.prefs?.eco?'eco':'ready')
+       if(!front.visible)delay=3450
+     }else{this.status('waiting');delay=all.length?850:1300}
+     if(this.command)delay=370
+   }catch{this.status('retry');delay=2450}
+   finally{
+     this.busy=false
+     if(!this.ended&&!this.link.gone)this.timer=setTimeout(()=>this.poll(),delay)
+   }
+ }
+ stop(){
+   this.ended=true;clearTimeout(this.timer);this.windows.clear()
+ }
+}
+module.exports={NativeSkin,Pipe,APP_PAGE}

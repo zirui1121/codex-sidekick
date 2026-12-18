@@ -34,7 +34,7 @@ class Rpc:
         self.pump=threading.Thread(target=self._read,daemon=True)
         self.pump.start()
         try:
-            self.ask('initialize',{'clientInfo':{'name':'lumi_glass','title':'Lumi','version':'2.0.0'}},20)
+            self.ask('initialize',{'clientInfo':{'name':'lumi_theme_setup','title':'Lumi','version':'3.0.0'}},20)
             self.send({'method':'initialized','params':{}})
         except BaseException:
             self.close()
@@ -74,6 +74,8 @@ class Rpc:
     def reject(self,key):
         self.send({'id':key,'error':{'code':-32601,'message':'Unsupported by this client'}})
     def ask(self,method,params=None,timeout=35):
+        if method not in ('initialize','config/read','config/value/write'):raise Fault('不支持的主题操作')
+        if method=='config/value/write' and (params or {}).get('keyPath')!='desktop.appearanceDarkChromeTheme':raise Fault('只允许修改深色配色')
         k=next(self.n)
         f=Future()
         with self.lock:self.inflight[k]=f

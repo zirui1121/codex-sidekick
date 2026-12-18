@@ -2,18 +2,16 @@
 
 Public snapshot: usage.json. Private incremental index: usage-index.json.
 Neither contains message bodies, prompts, account IDs or tool arguments.
-Only the explicit short session name is exported for window matching.
+Routes match by opaque id. No session names or conversation titles are read.
 """
 
 import argparse
-from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import sqlite3
 import threading
 import time
 
@@ -58,33 +56,6 @@ def empty():
 def add(target, values):
     for key, n in zip(NUMBERS, values):
         target[key] += n
-
-
-def names(home):
-    """Avoid threads.title, preview and first_user_message, which may be prompts."""
-    result = {}
-    try:
-        with (home / "session_index.jsonl").open("rb") as f:
-            for line in f:
-                try:
-                    x = json.loads(line)
-                    result[x["id"]] = clean(x["thread_name"], 96)
-                except (ValueError, KeyError, TypeError):
-                    continue
-    except OSError:
-        pass
-    try:
-        db = max((q for q in home.glob("state_*.sqlite") if q.stem[6:].isdigit()),
-                 key=lambda q: int(q.stem[6:]))
-        # Avoid creating a new -shm sidecar when Codex is closed.
-        mode = "?mode=ro" if Path(str(db) + "-shm").exists() else "?mode=ro&immutable=1"
-        with closing(sqlite3.connect(db.as_uri() + mode, uri=True, timeout=.08)) as conn:
-            for uid, name in conn.execute("SELECT id,name FROM threads WHERE name IS NOT NULL"):
-                if name:
-                    result[uid] = clean(name, 96)
-    except (sqlite3.Error, ValueError, OSError):
-        pass
-    return result
 
 
 def inventory(home):
@@ -304,7 +275,7 @@ def finalize(b):
     return b
 
 
-def summarize(index, titles, complete=True, issues=0, today=None):
+def summarize(index, complete=True, issues=0, today=None):
     today = today or date.today()
     periods = {k: bucket() for k in ("7", "30", "all")}
     since = {k: (today - timedelta(days=int(k) - 1)).isoformat() for k in ("7", "30")}
@@ -314,7 +285,7 @@ def summarize(index, titles, complete=True, issues=0, today=None):
     for uid, s in index.items():
         role = s["role"]
         errors += s["errors"]
-        t = dict(empty(), id=uid, name=titles.get(uid, ""), sub=role != "main", role=role,
+        t = dict(empty(), id=uid, sub=role != "main", role=role,
                  **{key: s[key] for key in ("model", "updated", "context", "window", "tps")})
         for day, row in s["days"].items():
             if day not in daily:
@@ -379,10 +350,10 @@ def run(home, folder, watch, stop):
     output = folder / "usage.json"
     pause = folder / "pause"
     index = load(cache, home)
-    old_titles, old_date, old_errors = {}, None, None
+    old_date, old_errors = None, None
 
     def publish(complete):
-        write(output, summarize(index, titles, complete, errors))
+        write(output, summarize(index, complete, errors))
         write(cache, dict(version=VERSION, home=str(home), files=index))
 
     def throttle():
@@ -398,8 +369,6 @@ def run(home, folder, watch, stop):
             continue
         try:
             files, errors = inventory(home)
-            titles = names(home)
-            titles = {k: titles.get(k) or old_titles.get(k, "") for k in files}
             retired = set(index) - set(files)
             for key in retired:
                 del index[key]
@@ -422,9 +391,9 @@ def run(home, folder, watch, stop):
                 if watch and number_done < len(ordered) and time.monotonic() - last_save > 1.3:
                     publish(False)
                     last_save = time.monotonic()
-            if changed or retired or titles != old_titles or old_date != date.today() or errors != old_errors or not output.exists():
+            if changed or retired or old_date != date.today() or errors != old_errors or not output.exists():
                 publish(True)
-            old_titles, old_date, old_errors = titles, date.today(), errors
+            old_date, old_errors = date.today(), errors
         except OSError:
             if not watch:
                 raise

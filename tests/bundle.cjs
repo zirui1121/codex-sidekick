@@ -1,0 +1,62 @@
+'use strict'
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {APP_PAGE,Pipe}=require('../client/paint.cjs')
+const bundle=require('../skin/bundle.cjs')
+const fs=require('node:fs'),path=require('node:path'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream')
+
+test('only the official renderer may be themed',()=>{
+  assert(APP_PAGE.test('app://-/index.html'))
+  assert(APP_PAGE.test('app://-/index.html?surface=desktop'))
+  for(const example of ['about:blank','app://-/frame.html','http://localhost:1234/index.html','https://example.org/app://-/index.html','app://a/index.html','app://-/index.html.invalid'])assert(!APP_PAGE.test(example))
+  assert(bundle.check.includes('self===top'))
+  assert(bundle.check.includes('shell-debug-panel-margins'))
+})
+test('renderer payload contains only aggregate counters and the selected row',()=>{
+ const p={input:120,cached:60,total:123,sessions:1,models:[{model:'model',input:120,cached:60,total:123,title:'private_model_note'}]}
+ const raw={updated:123,complete:true,periods:{'7':p,'30':p,all:p},daily:[{date:'2026-12-01',total:123,secret:'private_day'}],
+    threads:[{id:'active',name:'private_title',cached:50,tps:20},{id:'private_another_id',cached:1234}]}
+ const s=bundle.summarize(raw),chosen=bundle.select(raw,'active',s)
+ assert.equal(chosen.thread.cached,50)
+ assert.equal(chosen.thread.tps,20)
+ assert.equal(bundle.select(raw,'unknown',s).thread,null)
+ assert(!JSON.stringify(chosen).includes('private'))
+ assert(!JSON.stringify(chosen).includes('active"'))
+ assert(!bundle.packet(chosen,2).includes('private'))
+ assert.equal(chosen.periods.all.cached,60)
+})
+test('only bounded preferences and known controls cross the bridge',()=>{
+ assert.deepEqual(bundle.options({height:-5,smooth:0,eco:'yes',period:'8'}),{period:'7',height:0,eco:false,smooth:true,compact:false})
+ assert.equal(bundle.options({height:750}).height,540)
+ assert.throws(()=>bundle.action('send'))
+ assert.throws(()=>bundle.action('archive'))
+ for(const mode of ['dashboard','show','pause','editor'])assert(bundle.action(mode).includes(mode))
+})
+test('the package has no second chat UI, port listener, content capture, or thread RPC',()=>{
+ const src=bundle.init({})
+ new Function('return '+src)
+ assert(src.includes('compositionupdate'))
+ assert(src.includes('compositionend'))
+ assert(src.includes('data-codex-composer'))
+ assert(!/\.innerHTML\s*=|execCommand\(|\.innerText|\.getText\(|\.insertText\(/.test(src))
+ const app=path.join(__dirname,'..')
+ const ship=['bridge.py','watch.py','client/native_theme.py','client/transport.py','client/desktop.cjs','client/paint.cjs'].map(n=>fs.readFileSync(path.join(app,n),'utf8')).join('\n')
+ assert(!/thread\/(?:resume|start|archive|unarchive)|turn\/(?:start|interrupt)|--remote-debugging-port|thread-writer-locks|Page\.capture|Network\.get|Input\.dispatch|\.listen\(/.test(ship))
+ assert(ship.includes('Page.createIsolatedWorld'))
+ assert(ship.includes('--remote-debugging-pipe'))
+ assert(!fs.existsSync(path.join(app,'client','service.py')))
+})
+test('the presentation pipe filters requests and reconstructs split UTF-8 frames',async()=>{
+ const target=new EventEmitter(),send=new PassThrough(),recv=new PassThrough()
+ target.stdio=[null,null,null,send,recv]
+ const pipe=new Pipe(target)
+ await assert.rejects(pipe.ask('Browser.close'))
+ await assert.rejects(pipe.ask('Input.insertText'))
+ const response=pipe.ask('Target.getTargets')
+ const wire=Buffer.from(JSON.stringify({id:1,result:{value:'深蓝'}})+'\0')
+ for(let p=0;p<wire.length;p+=2)recv.write(wire.subarray(p,p+2))
+ assert.deepEqual(await response,{value:'深蓝'})
+ const checked=pipe.ask('Target.getTargets')
+ target.emit('exit')
+ await assert.rejects(checked)
+})
