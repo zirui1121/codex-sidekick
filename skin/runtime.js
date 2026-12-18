@@ -8,16 +8,19 @@ function installSkin(assets,prefs){
  const media=['(prefers-reduced-motion:reduce)','(forced-colors:active)','(prefers-reduced-transparency:reduce)'].map(q=>matchMedia(q))
  const reduced=()=>media.some(q=>q.matches)||doc.dataset.reducedMotion==='true'
  const activePage='[data-app-shell-active-page="true"]'
- const findRoot='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home])'
+ const findRoot=composerRoot
  let binding=null,layoutNode=null,placement='',surface=null,light=null,edge=null,rail=null,hub=null,id='',lastData=null
  let stream=null,side=null,clips=null,figures=null,auto=false
+ // The host id belongs exclusively to a local Codex thread. ChatGPT addresses
+ // remain in this renderer even if they have exactly the same UUID format.
+ let chat=false,chatPane=null,route='',anonymous=0,localKey='',accountRev=0
  let enabled=false,done=false,raf=0,prefRev=0,mountTimer=0,routeRev=0,lastMatch=null
  const reading=makeReading(()=>hub?.readSync())
  const chosen=key=>assets.gallery.find(s=>s.id===key)||assets.gallery[0]
  let transcript=null,dim=false
  function considerReading(){
    if(!enabled)return
-   if(!transcript?.isConnected)transcript=placement==='thread'?binding?.root.closest('.thread-scroll-container'):null
+   if(!transcript?.isConnected)transcript=placement==='thread'?(chatPane||binding?.root.closest('.thread-scroll-container')):null
    const room=transcript?.clientHeight||0
    const next=!!(prefs.dimLong&&room>0&&transcript.scrollHeight>room*(dim?1.52:1.78))
    if(dim===next)return
@@ -38,6 +41,13 @@ function installSkin(assets,prefs){
  }
  const ui={prefs,reduced,apply,layout,reading,gallery:assets.gallery,chosen,get dimmed(){return dim},
    get id(){return id},get auto(){return auto},
+   get chat(){return chat},get chatPane(){return chatPane},get route(){return route},
+   sameRoute(){return !!binding&&route===(chat?chatIdentity():identity())},
+   chatCount(){hub?.countChat?.()},
+   accountChanged(){
+     accountRev++;reading.clearChat()
+     if(chat)identify()
+   },
    setAuto(v){
      if(v===auto)return
      auto=v
@@ -51,7 +61,7 @@ function installSkin(assets,prefs){
    bottom(){stream?.bottom()},jump(b){stream?.jump(b)},
    openTask(id){return side?.open(id)},
    resetClippings(local){clips?.clear(local);figures?.reset()},
-   routeChanged(){clips?.schedule()},
+   routeChanged(){clips?.schedule();soon()},
    updated(what){
      if(what==='pins')stream?.paint()
      hub?.desk.sync(what)
@@ -81,7 +91,7 @@ function installSkin(assets,prefs){
    return /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(s)?s.toLowerCase():''
  }
  function identity(){
-   if(!binding||placement!=='thread')return ''
+   if(!binding||chat||placement!=='thread')return ''
    const pane=binding.root.closest('[data-app-shell-main-pane],main')||shell
    // Prefer a response tied to this exact transcript, even with the sidebar closed.
    if(lastMatch?.isConnected&&pane.contains(lastMatch))return sanitize(lastMatch.getAttribute('data-response-update-thread'))
@@ -93,10 +103,20 @@ function installSkin(assets,prefs){
      return sanitize(rows[0].getAttribute('data-app-action-sidebar-thread-id'))
    return ''
  }
+ function chatIdentity(){
+   if(!chat||!binding)return ''
+   const portal=binding.root.querySelector('[data-above-composer-conversation-id]')
+   const response=!portal?.dataset.aboveComposerConversationId&&chatPane?.querySelector('[data-chatgpt-selection-conversation-id]:not([hidden],[inert],[hidden] *,[inert] *,[aria-hidden=true] *)')
+   const key=portal?.dataset.aboveComposerConversationId||response?.dataset.chatgptSelectionConversationId||
+     (placement==='thread'&&side?.chatKey())||''
+   const name=key.length<=256&&key?('id:'+key.replace(/^chatgpt:/i,'')):localKey
+   return 'chat:'+accountRev+':'+name
+ }
  function identify(){
-   const key=identity()
-   if(key===id)return
-   id=key;routeRev++;reading.select(id);ui.desk.select(id);stream?.select();side?.schedule();figures?.sync()
+   const key=chat?chatIdentity():identity()
+   if(key===route)return
+   route=key;id=chat?'':key;routeRev++;reading.select(route);ui.desk.select(route);stream?.select();side?.schedule();figures?.sync()
+   hub?.countChat?.()
    clips?.schedule()
    if(lastData){lastData={...lastData,thread:null,rounds:null};hub?.push(lastData)}
  }
@@ -107,6 +127,9 @@ function installSkin(assets,prefs){
    transcript=null
    if(dim){dim=false;light?.reading(false)}
    if(layoutNode){layoutNode.removeAttribute('data-lumi-layout');layoutNode.removeAttribute('data-lumi-tight')}
+   binding?.root.removeAttribute('data-lumi-chat-root')
+   chatPane?.removeAttribute('data-lumi-chat-pane')
+   chat=false;chatPane=null;route='';localKey=''
    layoutNode=null;surface=null;placement='';id='';lastMatch=null;routeRev++
    binding?.destroy();binding=null;hub?.destroy();hub=null;ui.desk.select('')
  }
@@ -147,28 +170,37 @@ function installSkin(assets,prefs){
  function probe(){
    mountTimer=0
    if(!enabled||done)return
-   const roots=shell.querySelectorAll(findRoot)
    let target=null
-   for(const root of roots){
-     if(root.closest('[data-app-shell-active-page="false"],[inert],[aria-hidden="true"]')||!root.offsetWidth)continue
-     const edit=root.querySelector('[data-composer-body] .ProseMirror[data-codex-composer=true][contenteditable=true]')
-     if(!edit||!edit.offsetWidth)continue
-     if(!target||edit===document.activeElement)target={edit,root}
+   for(const edit of nativeEditors(shell)){
+     const root=edit.closest(findRoot),isChat=isChatEditor(edit,side)
+     if(!root.offsetWidth)continue
+     const body=edit.closest('[data-composer-body]')||(isChat&&root)
+     const frame=edit.closest('[data-composer-input-layout]')||(isChat&&edit)
+     if(!body||!frame||!root.contains(body)||!body.contains(frame))continue
+     if(!target||edit===document.activeElement)target={edit,root,body,frame,isChat}
+     if(edit===document.activeElement)break
    }
    if(!target){
      if(binding){detach();apply()}
      return
    }
-   const {edit,root}=target
-   const place=root.getAttribute('data-composer-placement')
-   if(binding?.editor===edit&&binding.root===root&&binding.grip.isConnected&&hub?.host.isConnected&&place===placement){
+   const {edit,root,body,frame,isChat}=target
+   const place=root.getAttribute('data-composer-placement')==='home'?'home':'thread'
+   const pane=isChat&&(root.closest('.thread-scroll-container,[data-app-action-timeline-scroll]')||
+       root.closest('[data-app-shell-active-page=true],[data-app-shell-main-pane],main')||root)
+   if(binding?.editor===edit&&binding.root===root&&binding.body===body&&binding.frame===frame&&binding.grip.isConnected&&
+      hub?.host.isConnected&&place===placement&&chat===isChat&&(!chat||chatPane===pane)){
      identify();return
    }
-   const body=edit.closest('[data-composer-body]'),frame=edit.closest('[data-composer-input-layout]')
-   if(!body||!frame){detach();return}
    detach()
+   chat=isChat
+   if(chat){
+     chatPane=pane;localKey='temp:'+(++anonymous)
+     chatPane.setAttribute('data-lumi-chat-pane','')
+     root.setAttribute('data-lumi-chat-root','')
+   }
    placement=place;surface=body.closest('[data-composer-surface-variant]')||body
-   layoutNode=place==='home'?root.closest('[class~="group/home-composer-layout"]'):null
+   layoutNode=place==='home'&&!chat?root.closest('[class~="group/home-composer-layout"]'):null
    const anchor=layoutNode&&root.closest('[class*="ComposerRegion-"]')
    binding=bindEditor(root,edit,body,frame,ui)
    hub=makePanel(place,root,ui,assets.panel)
@@ -191,15 +223,21 @@ function installSkin(assets,prefs){
  function soon(){
    if(!mountTimer&&enabled&&!done)mountTimer=setTimeout(probe,35)
  }
+ const focusMarkers=findRoot+',.ProseMirror,textarea,[data-above-composer-conversation-id]'
+ const visibilityChanges=new Set(['hidden','inert','aria-hidden','contenteditable','readonly','disabled'])
  const changes=new MutationObserver(records=>{
    // Streamed text, token deltas and scrolling never cause a scan of the whole document.
    if(!enabled)return
    if(binding&&(!binding.editor.isConnected||!binding.grip.isConnected||!hub?.host.isConnected||!binding.root.isConnected)){soon();return}
    for(const m of records){
-     if(m.type==='attributes'){soon();return}
-     if(binding)continue
+     if(m.type==='attributes'){
+       if(visibilityChanges.has(m.attributeName)&&!m.target.contains(binding?.editor||null)&&
+          !m.target.matches(focusMarkers)&&(!m.target.childElementCount||!m.target.querySelector(findRoot)))continue
+       soon();return
+     }
      for(const n of m.addedNodes){
-       if(n.nodeType===1&&(n.matches('[data-codex-composer-root],.ProseMirror')||n.querySelector('[data-codex-composer-root],.ProseMirror'))){soon();return}
+       if(n.nodeType!==1||binding?.editor.contains(n))continue
+       if(n.matches(focusMarkers)||n.childElementCount&&(!binding||binding.root.contains(n))&&n.querySelector(focusMarkers)){soon();return}
      }
    }
  })
@@ -214,7 +252,7 @@ function installSkin(assets,prefs){
    edge=makeEdge(shell,ui)
    side=makeSidebar(shell,ui)
    clips=makeClippings(shell,ui,side,assets.clippings)
-   changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active','data-sidebar-active-conversation']})
+   changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active','data-sidebar-active-conversation','data-above-composer-conversation-id','data-chatgpt-selection-conversation-id','data-chatgpt-composer','data-thread-find-composer','inert','hidden','aria-hidden','contenteditable','readonly','disabled']})
    look.observe(doc,{attributes:true,attributeFilter:['data-reduced-motion','data-theme']})
    probe();if(!binding)apply()
  }
@@ -230,7 +268,7 @@ function installSkin(assets,prefs){
    if(!shell.isConnected){dispose();return null}
    if(enabled){
      if(!document.hidden)side?.check()
-     if(binding&&binding.editor.isConnected&&hub?.host.isConnected&&binding.editor.offsetWidth&&binding.root.closest('[data-app-shell-active-page=false]')==null){
+     if(binding&&binding.editor.isConnected&&hub?.host.isConnected&&binding.editor.offsetWidth&&!binding.editor.closest(clipInactive)){
        identify()
        if(!document.hidden)considerReading()
      }else if(!document.hidden)soon()
@@ -243,7 +281,7 @@ function installSkin(assets,prefs){
    if(!enabled||done||revision!==routeRev)return false
    identify()
    if(revision!==routeRev)return false
-   lastData=data;hub?.push(data);return true
+   lastData=chat?{...data,thread:null,rounds:null}:data;hub?.push(lastData);return true
  }
  function action(key){
    if(key==='pause'){reset();return true}
@@ -256,7 +294,7 @@ function installSkin(assets,prefs){
  function dispose(){if(done)return;reset();stops.abort();done=true}
  window.addEventListener('resize',layout,{signal})
  document.addEventListener('focusin',ev=>{
-   if(enabled&&ev.target.matches?.('.ProseMirror[data-codex-composer]')&&binding?.editor!==ev.target)soon()
+   if(enabled&&ev.target.matches?.(clipEditor)&&binding?.editor!==ev.target)soon()
  },{signal,capture:true})
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon()},{signal})
  for(const q of media)q.addEventListener('change',apply,{signal})

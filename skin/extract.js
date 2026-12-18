@@ -1,24 +1,59 @@
 // Selection stays in this renderer. The host receives neither excerpts nor drafts.
 const clipBody='[data-markdown-text-style="assistant-message"],[data-markdown-text-tone="user-message"],[data-user-message-bubble],[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response],[data-chatgpt-selection-message-id],[data-message-author-role="user"],[data-message-author-role="assistant"]'
 const clipMath='.katex,.katex-error,math'
-const clipEditor='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home]) .ProseMirror[data-codex-composer=true][contenteditable=true],[data-chatgpt-composer] .ProseMirror[contenteditable=true],[data-chatgpt-composer] textarea:not([disabled],[readonly])'
+// Work conversations use the same native form as ChatGPT, but intentionally
+// omit data-chatgpt-composer. Restrict its fallback to actual composer forms.
+const codexComposer='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home])'
+const chatComposer=':is([data-chatgpt-composer],form[data-thread-find-composer=true]:is([data-composer-placement=thread],[data-composer-placement=home])):not([data-codex-composer-root])'
+const composerRoot=codexComposer+','+chatComposer
+const chatEditor=':is(.ProseMirror[contenteditable]:not([contenteditable=false]),textarea:not([disabled],[readonly]))'
+const clipEditor=codexComposer+' .ProseMirror[data-codex-composer=true][contenteditable=true],'+
+  codexComposer+' [data-composer-body] .ProseMirror[contenteditable]:not([contenteditable=false]),'+chatComposer+' '+chatEditor
+function isChatEditor(editor,side){
+ const root=editor.closest('[data-codex-composer-root]')
+ if(!root)return !!editor.closest(chatComposer)
+ // ChatGPT Work can reuse the Codex editor on its new-chat screen. A
+ // transcript's own source wins over a menu that was just switched.
+ const home=root.dataset.composerPlacement==='home'
+ const pane=root.closest('.thread-scroll-container,[data-app-action-timeline-scroll],[data-app-shell-active-page=true],main')
+ if(!home&&pane){
+   if(pane.querySelector('[data-response-update-thread]'))return false
+   if(pane.querySelector('[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response]'))return true
+ }
+ const mode=side?.sourceMode?.()
+ if(home&&mode)return mode==='ChatGPT'
+ if(!home&&side?.selectedSource?.())return side.selectedSource()==='ChatGPT'
+ const hint=editor.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')||editor.getAttribute('aria-label')||editor.getAttribute('data-placeholder')||''
+ return /\bChatGPT\b/i.test(hint)||!mode&&root.hasAttribute('data-lumi-chat-root')
+}
+function nativeEditors(scope){
+ return [...scope.querySelectorAll(clipEditor)].filter(e=>{
+   if(e.closest(clipInactive+',lumi-figure-tools,dialog,[role=search]')||!e.getClientRects().length||e.offsetWidth<=1)return false
+   const r=e.closest(composerRoot)
+   if(!r||r.matches(chatComposer)&&e.closest('[data-codex-composer-root]'))return false
+   if(r.querySelector('[data-composer-body]')&&!e.closest('[data-composer-body]'))return false
+   if(!r.matches('[data-chatgpt-composer]')&&!e.closest('[data-composer-body]')&&r.matches(chatComposer))return false
+   if(e.localName==='textarea'&&r.querySelector('.ProseMirror[contenteditable]:not([contenteditable=false])')?.offsetWidth)return false
+   return true
+ })
+}
 const clipHomes=new WeakMap()
 const clipInactive='[data-app-shell-active-page=false],[inert],[hidden],[aria-hidden=true]'
 const clipLimit=24000
 function clipRoute(shell,side,full=false,anchor=null){
  const info=side.clipInfo(full)
- const visible=[...shell.querySelectorAll(clipEditor)].filter(e=>!e.closest(clipInactive)&&e.getClientRects().length&&e.offsetWidth>1)
+ const visible=nativeEditors(shell)
  const options=[]
  for(const editor of visible){
-   const root=editor.closest('[data-chatgpt-composer],[data-codex-composer-root]')
+   const root=editor.closest(composerRoot)
    const scope=root.closest('.thread-scroll-container,[data-app-action-timeline-scroll],[data-app-shell-active-page=true],main')||shell
    const pane=root.closest('[data-app-shell-active-page=true],[data-app-shell-main-pane],main')||scope
    if(anchor&&!scope.contains(anchor)&&!(visible.length===1&&pane.contains(anchor)))continue
-   const chat=!!editor.closest('[data-chatgpt-composer]')||!!scope.querySelector('[data-chatgpt-conversation-turn]')
+   const chat=isChatEditor(editor,side)
    const source=chat?'ChatGPT':'Codex'
    const prop=chat?'data-chatgpt-selection-conversation-id':'data-response-update-thread'
    const response=anchor?.closest('['+prop+']')||scope.querySelector('['+prop+']')
-   const raw=response?.getAttribute(prop)||''
+   const raw=response?.getAttribute(prop)||(chat&&root.querySelector('[data-above-composer-conversation-id]')?.dataset.aboveComposerConversationId)||''
    const id=chat?raw.replace(/^chatgpt:/i,''):raw.replace(/^local:/i,'').toLowerCase()
    const active=info.keys.length===1?info.keys[0]:''
    // No conversation id exists on the native new-chat page. Only allow an
@@ -41,7 +76,7 @@ function clipRoute(shell,side,full=false,anchor=null){
 function clipElement(n){return n?.nodeType===1?n:n?.parentElement}
 function clipMessage(shell,node){
  const el=clipElement(node),start=el?.closest('.katex,.katex-error,math')||el
- if(!start||start.closest('input,textarea,[contenteditable=true],[data-codex-composer-root],[data-chatgpt-composer],.sidebar-foreground,button,[role=button],lumi-clips,'+clipInactive))return null
+ if(!start||start.closest('input,textarea,[contenteditable=true],[data-codex-composer-root],'+chatComposer+',.sidebar-foreground,button,[role=button],lumi-clips,'+clipInactive))return null
  const region=start.closest(clipBody)
  return region&&shell.contains(region)?region:null
 }

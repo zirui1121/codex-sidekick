@@ -17,6 +17,20 @@
 .desk-tools[data-auto] {box-shadow:var(--frame),inset 0 -2px #91e3d973}
 .source-badge {gap:4px;color:#abcffc;font-size:11.5px;font-weight:540;line-height:1;flex:none;user-select:none;margin-inline-end:1px}
 .source-badge svg {width:15px;height:15px;border-radius:5px;background:#8dbeff1a;box-shadow:inset 0 0 0 1px #83bbff3b}
+:host([data-chat]) .meter {margin-bottom:0}
+:host([data-chat]) .source-badge {color:#90e9d3}
+:host([data-chat]) .source-badge svg {background:#7afad710;box-shadow:inset 0 0 0 1px #8affd027}
+:host([data-chat]) .meter .part svg {color:#99ddda}
+:host([data-chat]) .seg.tabs {grid-template-columns:repeat(2,minmax(0,1fr));width:176px}
+:host([data-chat]) .seg.tabs::before {width:calc((100% - 6px)/2)}
+.quota-source{color:#b5d3fc;font-size:11px;font-weight:600}
+.chat-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chat-count{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:13px;
+  background:linear-gradient(160deg,#f5ffff0f,#d0e7ff05);box-shadow:inset 0 0 0 1px #d4e7ff16}
+.chat-count span,.chat-note{color:#aabed5;font-size:12px}
+.chat-count strong{font-size:21px;font-weight:570;font-variant-numeric:tabular-nums}
+.chat-note{display:grid;gap:4px;line-height:1.55;margin:15px 2px 0}
+.chat-note strong{font-size:13px;color:#e0f7f4;font-weight:540}
 .mini-line {gap:6px;justify-content:center;margin-bottom:9px}
 .mini-line .mini {margin:0}
 .card[data-settings] .group .desk-tools {display:none}
@@ -98,6 +112,9 @@
 }
 @container(max-width:702px){
  .meter .source-badge {display:none}
+ :host([data-chat]) .meter .source-badge {display:flex}
+ :host([data-chat]) .meter .part {padding-inline:5px}
+ :host([data-chat]) .meter .part>svg {display:none}
  .group .quota-short {display:none}
  .meter .part {padding-inline:6px}
  .meter .part em {display:none}
@@ -109,6 +126,9 @@
  .effects.feature-set {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container(max-width:557px){
+ :host([data-chat]) .meter .part:nth-child(2){display:none}
+ :host([data-chat]) .meter .source-badge svg {display:none}
+ :host([data-chat]) .meter .desk-limits>svg{display:none}
  .meter .part {padding-inline:4px;gap:3px}
  .meter .label,.meter .open,.mini-line .quota-short {display:none}
  .group .desk-tools {border-radius:15px}
@@ -116,6 +136,11 @@
  .group:has(.desk-tools) {flex-wrap:wrap;row-gap:6px}
 }
 @container(max-width:454px){
+ :host([data-chat]) .meter {flex-wrap:wrap;gap:4px}
+ :host([data-chat]) .meter .part:nth-child(3){display:none}
+ :host([data-chat]) .meter .source-badge,.quota-source{font-size:10.5px}
+ :host([data-chat]) .seg.tabs {width:147px}
+ .chat-count{padding:9px 7px}.chat-count span{font-size:11px}
  .meter .part>svg,.meter .desk-limits>svg {display:none}
  .meter .part strong {font-size:11px}
  .meter .desk-tools button:not(.desk-limits),.meter .tools button,.meter .tools button.appearance {min-width:25px;width:25px}

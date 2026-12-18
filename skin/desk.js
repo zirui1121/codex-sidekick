@@ -1,23 +1,40 @@
 // Private data plane. Titles and project labels are only used by this window.
 // The host is given requested bookmark addresses and a bounded list of local IDs.
 function makeDeskState(api){
- const pending=new Map(),book=new Map()
+ const pending=new Map(),book=new Map(),chatBook=new Map()
  let seq=0,generation=0,refresh=0,profile=0,items=[],completed={},id='',error=''
  let limits={state:'idle',values:[]}
  const identity=v=>JSON.stringify([v.id,v.turn,v.item])
  const list=()=>[...book.values()].sort((a,b)=>b.at-a.at)
+ const chat=()=>id.startsWith('chat:')
  function set(v,remove){
    if(!id||id!==v.id||!api.prefs.pins)return
    const k=identity(v),old=book.get(k)
    const entry={id,turn:v.turn,item:v.item,where:v.where,label:v.label||'',at:old?.at||Date.now()}
-   pending.set(k,{...entry,remove,seq:++seq})
+   if(chat()){
+     if(remove)chatBook.delete(k)
+     else{
+       if(!old&&chatBook.size>=500){api.notice('当前窗口的书签已满，请先移除不用的书签');return false}
+       chatBook.set(k,entry)
+     }
+   }else pending.set(k,{...entry,remove,seq:++seq})
    if(remove)book.delete(k);else book.set(k,entry)
-   error='';api.updated('pins')
+   error='';api.updated('pins');return true
  }
  function receive(x){
    const ack=new Set(x.book.ack||[])
    for(const [k,v] of pending)if(ack.has(v.seq))pending.delete(k)
-   if(x.id!==id)return false
+   if(x.id!==(chat()?'':id))return false
+   if(!chat())receiveLocal(x)
+   if(JSON.stringify(limits)!==JSON.stringify(x.limits)){
+     limits=x.limits;api.updated('limits')
+   }
+   if(JSON.stringify(completed)!==JSON.stringify(x.completed)){
+     completed=x.completed;api.updated('tasks')
+   }
+   return true
+ }
+ function receiveLocal(x){
    const prev=JSON.stringify(list())
    book.clear()
    for(const b of x.book.items)if(b.id===id)book.set(identity(b),b)
@@ -29,29 +46,22 @@ function makeDeskState(api){
    }
    const next=JSON.stringify(list())
    if(prev!==next||x.book.error)api.updated('pins')
-   if(JSON.stringify(limits)!==JSON.stringify(x.limits)){
-     limits=x.limits;api.updated('limits')
-   }
-   if(JSON.stringify(completed)!==JSON.stringify(x.completed)){
-     completed=x.completed;api.updated('tasks')
-   }
-   return true
  }
  return {list,receive,has(b){return book.has(identity(b))},
    select(next){
      id=next;generation++;book.clear()
-     for(const [k,b] of pending)if(b.id===id&&!b.remove)book.set(k,b)
+     for(const [k,b] of chat()?chatBook:pending)if(b.id===id&&!b.remove)book.set(k,b)
      api.updated('route')
    },
    toggle(b){
      const old=book.get(identity(b))
-     set(old||b,!!old)
-     api.notice(old?'已移除书签':'已加书签，可在书签列表中命名',2300)
+     if(set(old||b,!!old))api.notice(old?'已移除书签':chat()?'已加到本窗口的 ChatGPT 书签':'已加书签，可在书签列表中命名',2300)
    },
    remove(b){set(b,true)},rename(b,label){set({...b,label},false)},
    tasks(rows){items=rows;generation++;api.updated('tasks')},
    accountChanged(){
       profile++;generation++;limits={state:'idle',values:[]}
+      chatBook.clear();api.accountChanged?.()
       api.updated('limits')
    },
    get limits(){return limits},
@@ -65,7 +75,7 @@ function makeDeskState(api){
      return known
    },
    reset(){
-      id='';items=[];book.clear();limits={state:'idle',values:[]};completed={};generation++
+      id='';items=[];book.clear();chatBook.clear();limits={state:'idle',values:[]};completed={};generation++
    },
    query(){refresh++},
    status(){return {refresh,generation,profile,changes:[...pending.values()].slice(0,24),taskKeys:items.map(v=>v.id)}}
@@ -119,7 +129,8 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
    toggleOnPress(btn,panel,()=>tab===id)
    triggers.set(id,btn);tray.append(btn);return btn
  }
- const quota=buttonFor('limits','额度','gauge'),work=buttonFor('tasks','任务','list'),pins=buttonFor('pins','书签','pin')
+ const quota=buttonFor('limits',api.chat?'Codex 额度':'额度','gauge'),work=buttonFor('tasks','任务','list'),pins=buttonFor('pins','书签','pin')
+ if(api.chat)quota.append(node('span','quota-source','Codex'))
  const short=node('span','quota-short'),value=node('strong','quota-val')
  quota.append(short,value)
  const count=node('i','attention');work.append(count);count.hidden=true
@@ -179,7 +190,7 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
  }
  function renderPins(){
    const all=data.list()
-   if(!all.length)body.append(node('div','desk-empty',api.id?'点回复下方的书签图标，把这段解答留在这里。':'当前对话暂时没有可定位的本机回复。'))
+   if(!all.length)body.append(node('div','desk-empty',api.id||api.chat?'点回复下方的书签图标，把这段解答留在这里。':'当前对话暂时没有可定位的本机回复。'))
    for(let i=0;i<all.length;i++){
      const b=all[i],row=node('div','desk-line'),name=b.label||'书签 '+(all.length-i)
      const go=button('跳到 '+name,'pin',()=>{panel.hidePopover();api.jump(b)},'desk-line-open')
@@ -209,7 +220,7 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
      const remove=button('移除「'+name+'」','close',()=>data.remove(b))
      row.append(go,edit,remove);body.append(row)
    }
-   tail.append(node('span','',all.length+' 枚书签 · 仅保存定位和自己填写的名称'))
+   tail.append(node('span','',all.length+' 枚书签 · '+(api.chat?'ChatGPT 书签仅留在本窗口，重载后清空':'仅保存定位和自己填写的名称')))
  }
  function renderTasks(){
    const all=data.work
@@ -238,7 +249,7 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
       }
    }
    if(!shown)body.append(node('div','desk-empty',mode==='wait'?'没有明确等待你确认的会话。':'当前侧栏里没有符合条件的任务。'))
-   tail.append(node('span','','统计已加载的本机对话，点开后在原会话中处理。'))
+   tail.append(node('span','','统计已加载的本机 Codex 对话，点开后在原会话中处理。'))
  }
  function render(){
    if(!on())return
@@ -280,14 +291,14 @@ function makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,ico
    short.textContent=first?period(first)+' 余':'额度'
    value.textContent=first?first.left+'%':q.state==='loading'?'…':'—'
    quota.toggleAttribute('data-low',!!first&&(first.left<=15||q.blocked))
-   const tip=first?vals.map(v=>period(v)+'剩余 '+v.left+'% · '+countDown(v.reset)).join('\n'):'Codex 剩余额度'
+   const tip=first?(api.chat?'Codex 额度 · ':'')+vals.map(v=>period(v)+'剩余 '+v.left+'% · '+countDown(v.reset)).join('\n'):'Codex 剩余额度'
    quota.title=tip;quota.setAttribute('aria-label',tip)
    pins.hidden=tabs.get('pins').hidden=home||!p.pins
    const n=data.list().length
    pins.title='当前对话书签 · '+n;countPins.hidden=!n
    const workItems=data.work,waiting=workItems.filter(t=>t.state==='wait').length
    count.hidden=!waiting;count.textContent=waiting?String(Math.min(99,waiting)):''
-   work.title=waiting?waiting+' 项待我处理':'任务 · '+workItems.filter(t=>t.state==='run').length+' 项进行中'
+   work.title=(api.chat?'Codex · ':'')+(waiting?waiting+' 项待我处理':'任务 · '+workItems.filter(t=>t.state==='run').length+' 项进行中')
    work.setAttribute('aria-label',work.title)
    tray.toggleAttribute('data-auto',api.auto)
    if(on()&&tabs.get(tab).hidden)panel.hidePopover()

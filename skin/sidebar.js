@@ -27,7 +27,7 @@ function makeSidebar(shell,api){
    'data-app-action-sidebar-thread-title','data-app-action-sidebar-section-heading','data-app-action-sidebar-section-collapsed',
    'data-app-action-sidebar-thread-active','data-sidebar-active-conversation','data-sidebar-indicator','aria-current','aria-label']
  let rail=null,timer=0,filter='all',tasks=[],signature='',mode='',pending=null,session=null
- let active='',lastPanel=null,lastHeader=null,cacheText='',feedback='',feedbackTimer=0,routeStamp=''
+ let active='',activeChat='',lastPanel=null,lastHeader=null,cacheText='',feedback='',feedbackTimer=0,routeStamp=''
  const seen=new Map(),marks=new Set(),filtered=new Set(),badges=new Map(),described=new Map()
  const el=(name,text)=>{const n=document.createElement(name);if(text)n.textContent=text;return n}
  const panel=el('lumi-sources'),bar=el('lumi-picker'),shelf=el('lumi-shelf'),msg=el('lumi-hint')
@@ -244,7 +244,7 @@ function makeSidebar(shell,api){
    const pane=shell.querySelector('[data-app-shell-active-page=true]')||shell
    const compose=pane.querySelector('[data-chatgpt-composer]')
    const chat=compose||pane.querySelector('[data-chatgpt-conversation-turn]')
-   const src=api.id?'Codex':chat?'ChatGPT':active
+   const src=api.id?'Codex':api.chat||chat?'ChatGPT':active
    const header=pane.querySelector('[data-app-shell-page-header] [data-thread-title-trigger],[data-app-action-thread-title],[data-app-action-conversation-title]')||
      (src?shell.querySelector('[data-app-shell-header-toolbar] button.conversation-header-control[aria-haspopup=menu]:has(span.truncate)'):null)
    if(lastHeader!==header&&lastHeader)release(lastHeader)
@@ -252,7 +252,8 @@ function makeSidebar(shell,api){
    lastHeader=header;lastPanel=compose
    if(header&&src&&!header.matches('input,[contenteditable=true]')&&!header.querySelector('input,[contenteditable=true]'))label(header,src)
    else if(header)release(header)
-   if(compose&&!compose.closest('textarea,input,[contenteditable=true]'))label(compose,'ChatGPT')
+   if(compose&&!compose.closest('textarea,input,[contenteditable=true]')&&!compose.hasAttribute('data-lumi-chat-root'))label(compose,'ChatGPT')
+   else if(compose&&marks.has(compose))release(compose)
  }
  function clear(){
    panel.remove()
@@ -271,7 +272,9 @@ function makeSidebar(shell,api){
    }
    accountGuard()
    const all=rows(rail),local=new Map()
-   const currentKeys=all.filter(r=>r.selected).map(r=>r.address).join('\n')
+   const selected=[...new Set(all.filter(r=>r.selected&&r.address).map(r=>r.address))]
+   activeChat=selected.length===1&&selected[0].startsWith('ChatGPT|')?selected[0].slice(8):''
+   const currentKeys=currentMode()+'\n'+selected.join('\n')
    if(currentKeys!==routeStamp){routeStamp=currentKeys;api.routeChanged?.()}
    for(const v of all)if(v.id&&v.title&&v.hit){
      const old=local.get(v.id)
@@ -338,7 +341,7 @@ function makeSidebar(shell,api){
    return !!pending||currentMode()===cached.mode
  }
  sync()
- return {sync,schedule,clipInfo,openClip,check(){
+ return {sync,schedule,clipInfo,openClip,sourceMode:currentMode,selectedSource:()=>active,chatKey:()=>activeChat,check(){
     if(!rail?.isConnected||session&&!session.node.isConnected||!panel.isConnected&&api.prefs.unified&&rail?.querySelector('[data-app-action-sidebar-section-collapsed=false][data-app-action-sidebar-section-heading=Recents] [data-sidebar-nav-list]'))schedule()
     if(api.prefs.unified&&((lastHeader&&!lastHeader.isConnected)||(lastPanel&&!lastPanel.isConnected)))schedule()
    },open(id){

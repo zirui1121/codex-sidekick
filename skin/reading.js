@@ -3,11 +3,14 @@
 // No zoom, global font mutation, DOM text extraction or replacement of messages.
 function makeReading(onChange){
  const sheet=new CSSStyleSheet()
- const pending=new Map()
+ const pending=new Map(),chatSizes=new Map()
  let id='',size=100,enabled=false,raf=0,anchor=null
  const valid=k=>typeof k==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(k)
  const clamp=n=>Number.isFinite(n)?Math.min(160,Math.max(80,Math.round(n/5)*5)):100
- const root=()=>'.thread-scroll-container :is([data-response-update-thread="'+id+'"],[data-response-update-thread="local:'+id+'"]) [data-markdown-text-style="assistant-message"]'
+ const chat=()=>id.startsWith('chat:')
+ const root=()=>chat()?
+   '[data-lumi-chat-pane] :is([data-chatgpt-assistant-response],[data-message-author-role=assistant],[data-chatgpt-conversation-turn]) [data-markdown-text-style=assistant-message]':
+   '.thread-scroll-container :is([data-response-update-thread="'+id+'"],[data-response-update-thread="local:'+id+'"]) [data-markdown-text-style="assistant-message"]'
  function mount(){
    if(enabled)return
    document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet]
@@ -17,7 +20,7 @@ function makeReading(onChange){
  function keepPlace(){
    if(raf||!id||!enabled)return
    const target=document.querySelector(root())
-   const pane=target?.closest('.thread-scroll-container')
+   const pane=target?.closest('.thread-scroll-container,[data-app-action-timeline-scroll],[data-lumi-chat-pane]')
    if(!pane||pane.scrollHeight<=pane.clientHeight+2)return
    const r=pane.getBoundingClientRect()
    // A paragraph is used only for its position. Never ask the native editor for text.
@@ -49,13 +52,16 @@ function makeReading(onChange){
         --markdown-line-height:calc(var(--markdown-font-size)*1.625)!important;
         --markdown-space:calc(var(--markdown-font-size)/4)!important;
        }
+       ${chat()?`html[data-lumi] [data-lumi-chat-pane] :is([data-chatgpt-assistant-response],[data-message-author-role=assistant]) .markdown:not([data-markdown-text-style]):not([data-markdown-text-style] *) {
+          font-size:${size/100}em!important;line-height:1.625!important
+       }`:''}
      }`)
    onChange()
  }
  function select(key){
-   const next=valid(key)?key:''
+   const next=valid(key)||typeof key==='string'&&key.startsWith('chat:')?key:''
    if(id===next)return
-   cancel();id=next;size=pending.get(id)??100
+   cancel();id=next;size=(chat()?chatSizes:pending).get(id)??100
    apply()
  }
  function change(n){
@@ -63,7 +69,12 @@ function makeReading(onChange){
    const v=clamp(n)
    if(v===size)return true
    keepPlace()
-   size=v;pending.set(id,v)
+   size=v
+   if(chat()){
+     if(v===100)chatSizes.delete(id)
+     else chatSizes.set(id,v)
+     if(chatSizes.size>250)chatSizes.delete(chatSizes.keys().next().value)
+   }else pending.set(id,v)
    apply()
    return true
  }
@@ -79,11 +90,11 @@ function makeReading(onChange){
    return true
  }
  function unmount(){
-   cancel();enabled=false;id='';size=100
+   cancel();enabled=false;id='';size=100;chatSizes.clear()
    sheet.replaceSync('')
    document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)
  }
- return {mount,select,change,receive,unmount,
+ return {mount,select,change,receive,unmount,clearChat(){chatSizes.clear()},
    get available(){return !!id},get size(){return size},get changes(){return [...pending].slice(0,50)}
  }
 }

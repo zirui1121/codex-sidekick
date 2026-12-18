@@ -37,9 +37,8 @@ function makeRateGuard(api){
  },destroy(){closed=true;cancel()}}
 }
 function makePasteWatch(root,edit,api,signal){
- const selector='[data-composer-attachments-row] .composer-attachment-surface[role=button] img'
  let deadline=0,count=0,found=0,prior=0,latest=0,queued=false
- const images=()=>[...root.querySelectorAll(selector)].filter(n=>n.complete&&n.naturalWidth>0&&n.getClientRects().length).length
+ const images=()=>figureImages(root).filter(({img})=>img?.complete&&img.naturalWidth>0).length
  const observer=new MutationObserver(check)
  function clear(){
    clearTimeout(deadline);observer.disconnect();deadline=0;count=found=prior=latest=0
@@ -77,10 +76,11 @@ function makePasteWatch(root,edit,api,signal){
 }
 function makeStream(root,edit,api){
  const stops=new AbortController(),signal=stops.signal
- const pane=root.closest('.thread-scroll-container,[data-app-action-timeline-scroll]')
+ const pane=api.chatPane||root.closest('.thread-scroll-container,[data-app-action-timeline-scroll]')
+ const chat=!!api.chat,route=()=>api.route??api.id
  const paste=makePasteWatch(root,edit,api,signal),rate=makeRateGuard(api)
- const final='[data-response-update-thread][data-response-update-turn][data-response-update-item][data-completed-response-item][data-final-response=true]'
- const stop='button:is([aria-label="停止"],[aria-label="停止生成"],[aria-label="Stop"],[aria-label="Stop generating" i],[data-testid="stop-button"])'
+ const final=chat?'[data-chatgpt-assistant-response],[data-message-author-role=assistant]:not([data-chatgpt-assistant-response] *):not(:has([data-chatgpt-assistant-response]))':'[data-response-update-thread][data-response-update-turn][data-response-update-item][data-completed-response-item][data-final-response=true]'
+ const stop='button:is([aria-label="停止"],[aria-label="停止生成"],[aria-label="停止生成回复"],[aria-label="Stop"],[aria-label="Stop generating" i],[data-testid="stop-button"])'
  let active=false,releaseAt=0,follow=true,unseen=false,frame=0,check=0,key='',lastTop=0,lastHeight=0,hold=0
  let hovering=false,userUntil=0,highlight=null,glow=0,jumping=0,wait=0,markFrame=0,resumedRange=null
  const candidates=new Set()
@@ -204,6 +204,16 @@ function makeStream(root,edit,api){
     pane.addEventListener('load',e=>{if(e.target.tagName==='IMG'){rate.sample();queue()}},{capture:true,signal})
  }
  function markData(response){
+   if(chat){
+     if(!response?.isConnected||!route()||response.closest(clipInactive)||!pane.contains(response))return null
+     const turn=response.closest('[data-chatgpt-conversation-turn-id]')?.dataset.chatgptConversationTurnId
+     const field=response.matches('[data-chatgpt-selection-message-id]')?response:response.querySelector('[data-chatgpt-selection-message-id]')
+     const raw=field?.dataset.chatgptSelectionConversationId?.replace(/^chatgpt:/i,'')
+     if(raw&&route().includes(':id:')&&!route().endsWith(':id:'+raw))return null
+     const item=field?.dataset.chatgptSelectionMessageId||response.dataset.chatgptSearchMessageIds?.trim().split(/\s+/)[0]||response.dataset.messageId
+     if(!item||item.length>256)return null
+     return {id:route(),item,turn:turn||item}
+   }
    const a=response?.dataset
    if(!a||!api.id||a.responseUpdateThread!==api.id||!a.responseUpdateItem||!a.responseUpdateTurn)return null
    const b={id:api.id,item:a.responseUpdateItem,turn:a.responseUpdateTurn}
@@ -216,7 +226,12 @@ function makeStream(root,edit,api){
    btn.setAttribute('aria-label',btn.title)
  }
  function bookmark(response){
-   const bar=response.querySelector('.turn-action-controls > [data-markdown-copy=exclude]')||response.querySelector('.turn-action-controls')
+   let bar=response.querySelector('.turn-action-controls > [data-markdown-copy=exclude]:not(button)')||response.querySelector('.turn-action-controls')
+   if(chat){
+     bar=bar||response.querySelector('[data-testid=message-actions],[data-message-actions]')||response
+     const prior=response.querySelector('[data-lumi-pin]')
+     if(prior&&prior.parentElement!==bar)prior.remove()
+   }
    if(!bar)return
    const current=bar.querySelector('[data-lumi-pin]')
    const data=markData(response)
@@ -224,6 +239,7 @@ function makeStream(root,edit,api){
    if(current){repaint(current,data);return}
    const btn=document.createElement('button')
    btn.type='button';btn.setAttribute('data-lumi-pin','');btn.setAttribute('data-markdown-copy','exclude')
+   if(bar===response)btn.setAttribute('data-lumi-chat-pin','')
    const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path')
    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
    p.setAttribute('d','M6 3.5h12c.8 0 1.5.7 1.5 1.5v16L12 16l-7.5 5V5c0-.8.7-1.5 1.5-1.5Z')
@@ -231,7 +247,7 @@ function makeStream(root,edit,api){
    btn.addEventListener('click',e=>{
      e.preventDefault();e.stopPropagation()
      const b=markData(response)
-     if(!b||!response.isConnected||!api.prefs.pins)return
+     if(!b||!response.isConnected||!api.prefs.pins||chat&&!api.sameRoute())return
      const y=response.getBoundingClientRect().top-pane.getBoundingClientRect().top+pane.scrollTop
      const where=Math.max(0,Math.min(1,y/Math.max(1,pane.scrollHeight)))
      api.desk.toggle({...b,where})
@@ -244,6 +260,7 @@ function makeStream(root,edit,api){
     const add=new Set()
     for(const n of candidates)if(n.isConnected){
        if(n.matches(final))add.add(n)
+       else if(chat&&n.closest(final))add.add(n.closest(final))
        else if(n.matches('.turn-action-controls')||n.closest('.turn-action-controls')){
           const r=n.closest(final);if(r)add.add(r)
        }else for(const r of n.querySelectorAll(final))add.add(r)
@@ -259,14 +276,15 @@ function makeStream(root,edit,api){
  function cancelJump(){clearTimeout(wait);wait=0;jumping=0}
  function clearGlow(){clearTimeout(glow);highlight?.removeAttribute('data-lumi-jumped');highlight=null}
  function jump(b){
-   if(b.id!==api.id||!pane||!api.prefs.pins)return
+   if(b.id!==route()||!pane||!api.prefs.pins)return
    cancelJump();clearGlow();pause()
    const old=pane.scrollTop
    jumping=performance.now()+2500
    let moved=false,anchor=false
    function find(){
-     if(signal.aborted||!jumping||b.id!==api.id)return
-     const match=pane.querySelector(final+'[data-response-update-thread="'+CSS.escape(b.id)+'"][data-response-update-turn="'+CSS.escape(b.turn)+'"][data-response-update-item="'+CSS.escape(b.item)+'"]')
+     if(signal.aborted||!jumping||b.id!==route())return
+     const match=chat?[...pane.querySelectorAll(final)].find(n=>markData(n)?.item===b.item):
+       pane.querySelector(final+'[data-response-update-thread="'+CSS.escape(b.id)+'"][data-response-update-turn="'+CSS.escape(b.turn)+'"][data-response-update-item="'+CSS.escape(b.item)+'"]')
      if(match){
        cancelJump()
        const y=match.getBoundingClientRect().top-pane.getBoundingClientRect().top+pane.scrollTop-28
@@ -279,7 +297,8 @@ function makeStream(root,edit,api){
        pane.scrollTo({top:old,behavior:'instant'})
        api.notice('这条回复尚未加载，请先翻到附近再试',4300);return
      }
-     const item=pane.querySelector('[data-content-search-turn-key="'+CSS.escape(b.turn)+'"],[data-turn-key="history-content:turn:'+CSS.escape(b.turn)+'"]')
+     const item=chat?pane.querySelector('[data-chatgpt-conversation-turn-id="'+CSS.escape(b.turn)+'"]'):
+       pane.querySelector('[data-content-search-turn-key="'+CSS.escape(b.turn)+'"],[data-turn-key="history-content:turn:'+CSS.escape(b.turn)+'"]')
      if(item&&!anchor){item.scrollIntoView({block:'start',behavior:'instant'});anchor=true}
      else if(!item&&!moved){pane.scrollTo({top:b.where*pane.scrollHeight,behavior:'instant'});moved=true}
      wait=setTimeout(find,130)
@@ -295,6 +314,22 @@ function makeStream(root,edit,api){
          continue
        }
        body=true
+       if(chat){
+         if(m.type==='attributes'){
+           if(m.target.matches(final+', [data-chatgpt-selection-message-id],[data-chatgpt-conversation-turn]')){
+             api.chatCount();consider(m.target)
+           }
+         }else{
+           const markers='[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response],[data-message-author-role=assistant]'
+           for(const n of [...m.addedNodes,...m.removedNodes]){
+             if(n.nodeType!==1||n.hasAttribute('data-lumi-pin')||n.closest('[data-markdown-text-style]'))continue
+             const affected=n.matches(markers)||n.childElementCount&&n.querySelector(markers)
+             if(affected)api.chatCount()
+             if(n.isConnected&&(affected||n.matches('[data-chatgpt-selection-message-id],.turn-action-controls,[data-message-actions],[data-testid=message-actions]')))consider(n)
+           }
+         }
+         continue
+       }
        if(!api.prefs.pins)continue
        if(m.type==='attributes'){
          if(m.target.matches('[data-response-update-thread]'))consider(m.target)
@@ -307,8 +342,8 @@ function makeStream(root,edit,api){
  })
  const heights=new ResizeObserver(()=>{if(active||performance.now()<releaseAt)queue();else contrast()})
  function select(){
-   if(key===api.id)return
-   key=api.id;resumedRange=null;cancelJump();clearGlow();changed(false);paste.clear()
+   if(key===route())return
+   key=route();resumedRange=null;cancelJump();clearGlow();changed(false);paste.clear()
    if(!pane)return
    lastTop=pane.scrollTop;lastHeight=pane.scrollHeight;follow=atEnd();consider(pane)
  }
@@ -322,7 +357,7 @@ function makeStream(root,edit,api){
  }
  if(pane){
    attach()
-   observer.observe(pane,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label','data-final-response','data-completed-response-item','data-response-update-item']})
+   observer.observe(pane,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label','data-final-response','data-completed-response-item','data-response-update-item',...(chat?['hidden','inert','data-chatgpt-search-message-ids','data-chatgpt-selection-message-id','data-chatgpt-conversation-turn-id']:[])]})
    heights.observe(pane);heights.observe(root)
    for(const child of pane.children)if(!child.contains(root))heights.observe(child)
    running();select();sync()

@@ -76,6 +76,7 @@ tests/clippings.py
 tests/clippings.cjs
 tests/learning.cjs
 tests/learning.py
+tests/composer.py
 tests/edge.html
 tests/package.py
 tests/source.py

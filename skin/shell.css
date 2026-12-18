@@ -9,7 +9,11 @@ html[data-lumi] {
   --lumi-curve:cubic-bezier(.21,.8,.25,1);
 }
 @scope (html[data-lumi]) {
-  [data-codex-composer-root] [data-composer-body] {position:relative}
+  :is([data-codex-composer-root],[data-lumi-chat-root]) [data-composer-body] {position:relative}
+  [data-lumi-chat-root] {min-width:0;position:relative}
+  [data-codex-composer-root][data-lumi-chat-root]>lumi-meter {margin-bottom:6px}
+  [data-lumi-chat-root]>lumi-origin {display:none!important}
+  [data-lumi-chat-root][data-lumi-resized] :is(.ProseMirror,textarea):not([data-composer-expanded] *) {min-height:var(--lumi-height)!important}
   lumi-grip {
     position:absolute;display:flex;align-items:center;justify-content:center;cursor:ns-resize;
     -webkit-app-region:no-drag;touch-action:none;user-select:none;
@@ -40,7 +44,7 @@ html[data-lumi] {
   lumi-caret[hidden] { display:none!important }
   lumi-caret:not([data-lit]) { animation:lumi-pulse 1.18s ease-in-out infinite }
   lumi-caret[data-ime] { background:#9ce5ff;box-shadow:0 0 6px #57c4ff9a }
-  .ProseMirror[data-codex-composer][data-lumi-cursor] {caret-color:transparent!important;caret-animation:manual}
+  .ProseMirror[data-lumi-cursor] {caret-color:transparent!important;caret-animation:manual}
   [data-codex-composer-root] {min-width:0}
   [data-lumi-layout] [class*="Greeting-"] {
     flex:1 0 auto!important;padding-bottom:clamp(12px,2.8vh,27px)!important;align-items:end!important
@@ -136,7 +140,7 @@ html[data-lumi] {
     background:linear-gradient(125deg,rgba(95,152,208,.16),rgba(118,170,236,.085))!important;
     border-color:#0506089c!important;box-shadow:inset 0 1px 0 #ffffff1c
   }
-  [data-codex-composer-root] [data-composer-surface-variant] {
+  :is([data-codex-composer-root],[data-lumi-chat-root]) [data-composer-surface-variant] {
     --composer-layout-surface-fill:transparent;
     --composer-background-color:transparent;
     background:linear-gradient(155deg,#a5d6ff18 0%,#b4dfff06 38%,#88c0ff0b),
@@ -146,15 +150,15 @@ html[data-lumi] {
     transition:box-shadow .25s var(--lumi-curve);
     backdrop-filter:blur(14px) saturate(128%)!important;
   }
-  [data-codex-composer-root] [data-composer-surface-variant]:focus-within {
+  :is([data-codex-composer-root],[data-lumi-chat-root]) [data-composer-surface-variant]:focus-within {
     box-shadow:inset 0 1px 0 #daf2ff61,inset 0 0 0 1px #93cfff63,0 4px 27px -8px #319eff39,0 15px 33px -14px #01122cb0!important
   }
-  [data-codex-composer-root] [data-composer-surface-variant] [data-composer-body] {
+  :is([data-codex-composer-root],[data-lumi-chat-root]) [data-composer-surface-variant] [data-composer-body] {
     background:transparent!important;box-shadow:none!important;backdrop-filter:none!important
   }
-  [data-codex-composer-root] .ProseMirror {color:#f1f7ff;caret-color:var(--lumi-blue)}
-  [data-codex-composer-root] .ProseMirror [data-placeholder]::before,
-  [data-codex-composer-root] .ProseMirror [data-empty=true]::before {color:#b4c6df!important}
+  :is([data-codex-composer-root],[data-lumi-chat-root]) .ProseMirror {color:#f1f7ff;caret-color:var(--lumi-blue)}
+  :is([data-codex-composer-root],[data-lumi-chat-root]) .ProseMirror [data-placeholder]::before,
+  :is([data-codex-composer-root],[data-lumi-chat-root]) .ProseMirror [data-empty=true]::before {color:#b4c6df!important}
   [data-composer-body] button[class~="bg-neutral-solid"]:not(:disabled) {
     background:linear-gradient(160deg,#c2efff 0%,#83ccff 45%,#65a5ff 100%)!important;color:#061c40!important;
     box-shadow:inset 0 1px 0 #ffffffa1,0 2px 9px #428dff5c
@@ -179,7 +183,7 @@ html[data-lumi] {
   [role=menuitem][data-highlighted]:not([data-disabled]) {background-color:#8fcaff23}
   ::selection {background-color:rgba(64,156,255,.44);color:#fff}
 }
-html[data-lumi][data-lumi-eco][data-theme=dark] [data-codex-composer-root] [data-composer-surface-variant],
+html[data-lumi][data-lumi-eco][data-theme=dark] :is([data-codex-composer-root],[data-lumi-chat-root]) [data-composer-surface-variant],
 html[data-lumi][data-lumi-eco] [data-radix-popper-content-wrapper] > :is([role=dialog],[role=listbox],[role=menu]){
   backdrop-filter:none!important;background-color:#102747f5!important
 }

@@ -128,7 +128,7 @@ function makeEdge(shell,api){
      const r=getComputedStyle(el).borderTopLeftRadius
      const round=parseFloat(r)|| (el.classList.contains('sidebar-foreground')?15:9)
      style.borderRadius=r.endsWith('%')?r:round+'px'
-     const input=el.matches(composer)&&el.querySelector('[data-composer-body] .ProseMirror[data-codex-composer="true"][contenteditable="true"]')
+     const input=el.matches(composer)&&(el.closest('[data-lumi-chat-root]')||el.querySelector('[data-composer-body] .ProseMirror[data-codex-composer="true"][contenteditable="true"]'))
      edge.dataset.kind=input?'composer':el.matches('[data-app-action-sidebar-thread-row]')?'row':el.classList.contains('card')?'panel':'control'
    }
    const pop=el.closest('.popup[popover],.type-popup[popover],.desk-pop[popover]')

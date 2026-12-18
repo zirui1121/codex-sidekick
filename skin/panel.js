@@ -1,8 +1,9 @@
 // Local token counts and official quota windows have separate controls.
 function makePanel(placement,base,api,panelCss){
- const home=placement==='home'
+ const chat=!!api.chat,home=placement==='home'&&!chat
  const host=document.createElement(home?'lumi-home':'lumi-meter')
- host.setAttribute('aria-label',home?'本机 Codex 用量':'当前对话的本机用量')
+ host.setAttribute('aria-label',chat?'ChatGPT 对话工具':home?'本机 Codex 用量':'当前对话的本机用量')
+ host.toggleAttribute('data-chat',chat)
  const shadow=host.attachShadow({mode:'open'})
  const theme=new CSSStyleSheet();theme.replaceSync(panelCss);shadow.adoptedStyleSheets=[theme]
  const wrap=node('div','wrap'),card=node('section','card'),head=node('div','head'),slot=node('div','slot')
@@ -21,6 +22,7 @@ function makePanel(placement,base,api,panelCss){
    speed:'M3 17a10 10 0 1 1 18 0M12 14l5-6M10.4 15.5a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0',
    session:'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
    message:'M3 5h18M3 11h18M3 17h12',
+   image:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 16l5-5 4 4 3-3 6 6M16 8.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
    active:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2',
    settings:'M4 7h6m4 0h6M4 17h11m4 0h1M8 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Zm6 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z',
    collapse:'m6 15 6-6 6 6',show:'m6 9 6 6 6-6',close:'M6 6l12 12M6 18 18 6',
@@ -28,7 +30,9 @@ function makePanel(placement,base,api,panelCss){
    minus:'M5 12h14',plus:'M5 12h14M12 5v14',
    stats:'M4 19V9M10 19V5M16 19v-7M22 19V3'
  }
- let active='overview',period=api.prefs.period,snapshot=null,condensed=false,finger='',lastPlot=''
+ const firstTab=chat?'chat':'overview'
+ let active=firstTab,period=api.prefs.period,snapshot=null,condensed=false,finger='',lastPlot=''
+ let counts=[0,0,0],countFrame=0
  function node(tag,cls,text){
    const e=document.createElement(tag)
    if(cls)e.className=cls
@@ -265,12 +269,12 @@ function makePanel(placement,base,api,panelCss){
    line.setAttribute('role','group');line.setAttribute('aria-label',study?'学习与用量':tools?'对话工具':'通用动效')
    for(const [key,label,note] of study?[
      ['reference','题面随读','固定选段或截图。关闭后清除本窗口暂存的题面'],
-     ['figures','图号引用','给输入框已载入的图片编号，按图号插入引用'],
+     ['figures','图号引用','在 Codex 和 ChatGPT 为已加载图片编号、命名，点选插入图号'],
      ['compare','公式对照','在公式预览中对照两步的变化。需要打开公式增强'],
-     ['rounds','每轮用量','在对话统计条的「每轮」页按需读取近期用量']
+     ['rounds','每轮用量','在 Codex 对话统计条的「每轮」页按需读取近期用量']
    ]:tools?[
      ['unified','会话来源','在原生侧栏的最近对话下显示来源和筛选'],
-     ['pins','回复书签','在回复操作区收藏本机对话的关键解答'],
+     ['pins','回复书签','在回复下方收藏解答。ChatGPT 书签保留在当前窗口'],
      ['follow','跟随回复','在底部跟随新内容，上翻或选择文字时暂停'],
      ['autoEco','自动减效','持续掉帧时暂停背景绘制，稳定后恢复'],
      ['quota','剩余额度','通过本机 Codex 官方接口读取账户额度，关闭后停止刷新'],
@@ -347,7 +351,7 @@ function makePanel(placement,base,api,panelCss){
    syncControls()
  }
  function editTheme(){
-   active=active==='options'?'overview':'options'
+   active=active==='options'?firstTab:'options'
    api.clearEdge();paint(true)
    if(popup.matches(':popover-open'))position()
  }
@@ -359,8 +363,8 @@ function makePanel(placement,base,api,panelCss){
  },'restore')
  restore.append(node('span','','还原本款'))
  const roundView=makeRoundView({node,button,slot,int,compact,share,request:()=>{paint();position()}})
- const modes=[['overview','概览'],['model','模型'],['days','活跃']]
- if(!home)modes.push(['rounds','每轮'])
+ const modes=chat?[['chat','ChatGPT'],['overview','Codex 用量']]:[['overview','概览'],['model','模型'],['days','活跃']]
+ if(!home&&!chat)modes.push(['rounds','每轮'])
  const tabs=seg(modes,'统计内容',id=>{
    if(id==='rounds')roundView.start()
    active=id;paint(true);position()
@@ -423,8 +427,9 @@ function makePanel(placement,base,api,panelCss){
  }
  const desk=makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,icon,button,toggleOnPress})
  const miniLine=node('div','mini-line')
- const source=node('span','source-badge','Codex')
- source.prepend(originIcon('Codex'));source.title='Codex 对话'
+ const brand=chat?'ChatGPT':'Codex'
+ const source=node('span','source-badge',brand)
+ source.prepend(originIcon(brand));source.title=brand+' 对话'
  if(!home)meter.prepend(source)
  function readSync(){
    if(home)return
@@ -435,7 +440,7 @@ function makePanel(placement,base,api,panelCss){
    typeButton.toggleAttribute('data-adjusted',n!==100&&allowed)
    typeButton.title=allowed?'当前对话字号 · '+n+'%':'当前对话字号'
    typeValue.textContent=allowed?n+'%':'—'
-   footSize.textContent=allowed?'仅缩放本对话的回复正文':'等待本地对话载入'
+   footSize.textContent=allowed?(chat?'仅缩放本对话的回复正文 · 本窗口有效':'仅缩放本对话的回复正文'):'等待本地对话载入'
  }
  function toggleType(){
    if(typePop.matches(':popover-open')){typePop.hidePopover();return}
@@ -457,7 +462,43 @@ function makePanel(placement,base,api,panelCss){
     if(extra)p.append(node('em','',extra))
     return p
  }
+ // Count only mounted DOM markers, never read ChatGPT text or convert local
+ // Codex token records into an estimate for a different service.
+ function countChat(){
+   if(!chat||countFrame)return
+   countFrame=requestAnimationFrame(()=>{
+     countFrame=0
+     const pane=api.chatPane
+     if(!pane||!host.isConnected)return
+     const count=s=>[...pane.querySelectorAll(s)].filter(n=>!n.closest(clipInactive)).length
+     const next=[count('[data-chatgpt-conversation-turn]'),count('[data-chatgpt-assistant-response]')||count('[data-message-author-role=assistant]'),
+       figureImages(base).filter(({img})=>img?.complete&&img.naturalWidth).length]
+     if(next.every((v,i)=>v===counts[i]))return
+     counts=next;meterData()
+     if(active==='chat'&&popup.matches(':popover-open'))paint()
+   })
+ }
+ function chatDetails(){
+   const stats=node('div','chat-counts')
+   ;['已加载轮次','已加载回复','待发图片'].forEach((label,i)=>{
+     const box=node('div','chat-count')
+     box.append(node('span','',label),node('strong','',int(counts[i])));stats.append(box)
+   })
+   const note=node('div','chat-note')
+   note.append(node('strong','','仅统计当前页面已加载的内容'),node('span','','向上翻阅历史消息时，轮次和回复数可能变化。待发图片只计算已显示的预览。'),
+     node('span','','ChatGPT 未提供缓存命中率、上下文占比、Token/s 和剩余额度。标有 Codex 的用量、额度和任务来自本机 Codex。'))
+   slot.append(stats,note)
+ }
  function meterData(){
+   if(chat){
+     metric.replaceChildren(
+       part('session','本页',int(counts[0])+' 轮','当前已加载的对话轮次'),
+       part('message','回复',int(counts[1])+' 条','当前已加载的回复'),
+       part('image','待发',int(counts[2])+' 图','输入框中已显示的图片预览'),icon('show','open'))
+     metric.title='查看 ChatGPT 本页统计与数据来源'
+     metric.setAttribute('aria-label',metric.title+'。'+metric.textContent)
+     return
+   }
    const t=snapshot?.thread, p=snapshot?.periods?.[period]
    const which=period==='all'?'全部':'近 '+period+' 天'
    const label=which+' · '+compact(p?.total)+' Token'
@@ -477,22 +518,23 @@ function makePanel(placement,base,api,panelCss){
    roundMode()
    const p=snapshot?.periods?.[period]
    const editing=active==='options'
-   popup.setAttribute('aria-label',editing?'背景、外观与输入':'本机用量面板')
+   popup.setAttribute('aria-label',editing?'背景、外观与输入':active==='chat'?'ChatGPT 本页统计':'本机 Codex 用量面板')
    options.setAttribute('aria-pressed',String(editing))
    card.toggleAttribute('data-settings',editing)
    gear.setAttribute('aria-expanded',String(editing&&popup.matches(':popover-open')))
    back.hidden=restore.hidden=!editing
    tabs.hidden=options.hidden=editing
-   terms.hidden=editing||active==='rounds'
+   terms.hidden=editing||active==='rounds'||active==='chat'
    tabs.sync(active==='options'?'overview':active);terms.sync(period)
    slot.replaceChildren()
    if(active==='options')settings()
+   else if(active==='chat')chatDetails()
    else if(active==='rounds')roundView.render(snapshot?.rounds,api.id)
    else if(!p)slot.append(node('div','empty','正在读取本机用量…'))
    else if(active==='model')models(p)
    else if(active==='days')heat(p)
    else overview(p)
-   alert.hidden=!snapshot||snapshot.complete&&!(snapshot.issues||snapshot.recordErrors)
+   alert.hidden=active==='chat'||!snapshot||snapshot.complete&&!(snapshot.issues||snapshot.recordErrors)
    if(!alert.hidden)alert.textContent=snapshot.complete?'部分记录不可读，已显示可用统计':'首次统计中，当前用量尚未汇总完整'
    if(transition&&!(matchMedia('(prefers-reduced-motion: reduce)').matches||api.prefs.eco))
      slot.animate([{opacity:.60,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:230,easing:'cubic-bezier(.2,.78,.25,1)'})
@@ -535,10 +577,11 @@ function makePanel(placement,base,api,panelCss){
  }
  function toggle(){
    if(active==='options'){
-     active='overview'
+     active=firstTab
      if(popup.matches(':popover-open')){paint(true);position();return}
    }
-   if(popup.matches(':popover-open'))popup.hidePopover();else open()
+   if(popup.matches(':popover-open'))popup.hidePopover()
+   else{if(chat)active=firstTab;open()}
  }
  function refresh(force=false){
    roundMode()
@@ -588,7 +631,7 @@ function makePanel(placement,base,api,panelCss){
  })
  mini.type='button';mini.addEventListener('click',open)
  refresh()
- return {host,open,readSync,desk,readingState(){if(active==='options')syncControls()},
+ return {host,open,readSync,desk,countChat,readingState(){if(active==='options')syncControls()},
    get rounds(){return active==='rounds'&&popup.matches(':popover-open')&&api.prefs.rounds?roundView.ticket:0},
    get editing(){return desk.editing||typePop.matches(':popover-open')||(active==='options'||active==='rounds')&&(popup.matches(':popover-open')||finger==='home')},
    get frames(){return [card,metric,shortcuts,mini,typeCard,...desk.frames]},
@@ -615,6 +658,7 @@ function makePanel(placement,base,api,panelCss){
    },
    sync(){refresh()},
    destroy(){
+     cancelAnimationFrame(countFrame)
      desk.destroy()
      if(typePop.matches(':popover-open'))typePop.hidePopover()
      if(popup.matches(':popover-open'))popup.hidePopover()
