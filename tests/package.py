@@ -113,7 +113,8 @@ class Session {
 }''', encoding='utf-8')
     csc=P(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     subprocess.run([str(csc),'/nologo','/target:winexe','/out:'+str(target/'Lumi.exe'),str(src)],check=True)
-    oldFiles=['skin/runtime.js','skin/shell.css','skin/light.js','client/paint.cjs','client/desktop.cjs']
+    oldFiles=['skin/runtime.js','skin/shell.css','skin/light.js','skin/edge.js',
+              'skin/panel.js','skin/panel.css','client/paint.cjs','client/desktop.cjs']
     for name in oldFiles:
         (target/name).write_text('/* v3.0 '+name+' */',encoding='ascii')
     additions=['skin/'+item for item in ('reading.js','environments.js','gallery.cjs','aurora.webp','crystal.webp','ocean.webp','tide.webp')]
@@ -123,7 +124,8 @@ class Session {
         return {str(n.relative_to(target)):n.read_bytes() for n in target.rglob('*') if n.is_file() and n.suffix in ('.js','.cjs','.css','.py','.exe','.webp')}
     original=snapshot()
     prefs=data/'native/native-options.json'
-    prefs.write_text('{"period":"30","height":175,"eco":false}',encoding='ascii')
+    prefs.write_text('{"period":"30","height":175,"eco":false,"spectrum":false,"scene":"ocean"}',encoding='ascii')
+    beforePrefs=prefs.read_bytes()
     configBefore=config.read_bytes()
     (target/'lock').touch()
     fake=subprocess.Popen([str(target/'Lumi.exe')],cwd=target,env=env,creationflags=subprocess.CREATE_NO_WINDOW)
@@ -136,13 +138,13 @@ class Session {
         marker('ready')
         fail=subprocess.run([str(out),'/silent','/install'],cwd=test,env=env,timeout=40)
         assert fail.returncode!=0 and fake.poll() is None
-        assert snapshot()==original and configBefore==config.read_bytes()
+        assert snapshot()==original and configBefore==config.read_bytes() and prefs.read_bytes()==beforePrefs
         print('PASS locked view update rolled back, no host interruption',flush=True)
         (target/'release').touch()
         marker('ok')
         run('/install')
         assert fake.poll() is None
-        assert configBefore==config.read_bytes() and json.loads(prefs.read_bytes())['height']==175
+        assert configBefore==config.read_bytes() and prefs.read_bytes()==beforePrefs
         assert 'Updated view only for next launch' in (profile/'CodexLumi-setup.log').read_text('utf-8')
         for name in oldFiles+additions:
             assert (target/name).read_bytes()==(repo/name).read_bytes()

@@ -73,7 +73,20 @@ test('the new appearance controls migrate 3.0 values and clamp malformed data',(
  assert.equal(bundle.options({highlights:0}).highlights,0)
  assert.equal(bundle.options({flow:230}).flow,200)
  const code=bundle.init(p)
- for(const word of ['当前对话字号','炫彩描边','高光强度','背景亮度','流动速度','--markdown-font-size','prefers-reduced-motion'])assert(code.includes(word),word)
+ for(const word of ['当前对话字号','悬停描边','高光强度','背景亮度','流动速度','--markdown-font-size','prefers-reduced-motion'])assert(code.includes(word),word)
+})
+test('the hover switch preserves 3.x opt-outs and is independent of the backdrop and response halo',()=>{
+ const old=bundle.options({scene:'classic',height:86,spectrum:false,respond:true,interactive:true})
+ const stale=bundle.options({...old,spectrum:true})
+ const other=bundle.mergeOptions(old,stale,{...stale,scene:'ocean',...stale.looks.ocean,interactive:false})
+ assert.equal(other.spectrum,false)
+ assert.equal(other.scene,'ocean')
+ const enabled=bundle.mergeOptions(other,old,{...old,spectrum:true})
+ assert.deepEqual(enabled,{...other,spectrum:true})
+ assert.equal(enabled.interactive,false)
+ assert.equal(enabled.respond,true)
+ assert.equal(enabled.height,86)
+ assert.deepEqual(bundle.mergeOptions(enabled,enabled,{...enabled,spectrum:false}),other)
 })
 test('the per-thread type size is independent of the global appearance',()=>{
  const id='11111111-2222-3333-4444-555555555555',id2='22222222-3333-4444-5555-000000000000'

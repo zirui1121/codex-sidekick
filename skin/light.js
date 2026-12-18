@@ -26,7 +26,7 @@ function glassLayer(shell,chosen){
  uniform vec4 rect; // top-left, size
  uniform vec4 opt; // radius, tint, roughness, depth
  uniform vec4 tint;
- uniform vec4 light; // brightness, contrast, refraction, specular gain
+ uniform vec4 light; // brightness, composer prism, refraction, specular gain
  uniform sampler2D scene;
  out vec4 result;
  float sat(float x){return clamp(x,0.,1.);}
@@ -95,7 +95,7 @@ function glassLayer(shell,chosen){
     float fog=opt.z*(1.-.64*rim)*(1.-.23*gleam);
     float lod=max(.1,log2(1.+fog*1.22*max(texSize.x/viewport.x,texSize.y/viewport.y)));
     vec3 c=capture(tc,lod);
-    if(rim>.012&&light.z>.01){
+    if(light.y>.5&&rim>.012&&light.z>.01){
        c.r=capture(tc-duv,lod*.82).r;
        c.b=capture(tc+duv,lod*.82).b;
     }
@@ -104,7 +104,7 @@ function glassLayer(shell,chosen){
     c=mix(vec3(l),c,1.16);
     vec2 delta=(pointer-p);
     float spot=exp(-dot(delta,delta)/44000.);
-    vec3 ice=vec3(.74,.89,1.);
+    vec3 ice=mix(vec3(1.),vec3(.74,.89,1.),light.y);
     float fres=.035+.965*pow(1.-cosA,3.);
     vec3 base=tint.rgb;
     c=mix(c,base,sat(opt.y-rim*.126));
@@ -115,7 +115,8 @@ function glassLayer(shell,chosen){
     float spec2=.72*spot*pow(max(.0,hand),3.);
     float hot=.58*exp(-sq((dist-.42)/.69))+.11*fres+.13*exp(-sq((dist-1.35)/1.55));
     c+=ice*(.13+spec+spec2)*hot*light.w;
-    c+=vec3(.24,.64,1.)*(rim*.081+spot*.016)*tint.a;
+    c+=mix(vec3(.27),vec3(.24,.64,1.),light.y)*(rim*.081+spot*.016)*tint.a;
+    if(light.y<.5)c*=1.-.68*exp(-sq(dist/1.6));
     c*=1.-.060*exp(-sq((dist-2.35)/1.5));
     result=vec4(c,aa);
  }`;
@@ -264,7 +265,7 @@ function glassLayer(shell,chosen){
     gl.uniform4f(a.rect,x,y,w,h)
     gl.uniform4f(a.opt,rad,mat[0],mat[1],mat[2])
     gl.uniform4f(a.tint,mat[3],mat[4],mat[5],mat[6])
-    gl.uniform4f(a.light,brightness*(lowLight?.76:1),1,1.08,mat[7]*gain)
+    gl.uniform4f(a.light,brightness*(lowLight?.76:1),k==='compose'?1:0,1.08,mat[7]*gain)
     gl.drawArrays(gl.TRIANGLES,0,3)
  }
  function measure(){

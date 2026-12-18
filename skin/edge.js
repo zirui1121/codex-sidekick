@@ -11,7 +11,6 @@ function makeEdge(shell,api){
     z-index:2147483000;-webkit-app-region:no-drag;user-select:none;
     box-sizing:border-box;margin:0;padding:0;
     opacity:0;transition:opacity .22s cubic-bezier(.19,.78,.29,1);
-    --ray:linear-gradient(105deg,#67dcff 0%,#c18cff 10%,#ff7c94 19%,#ffbd44 25%,#fff1a4 28%,#6ef0e4 36%,#6ab4ff 45%,#9682ff 52%,#f572ca 61%,#ff8256 69%,#ffdf62 74%,#72efcf 84%,#57b9ff 91%,#9f89ff);
   }
   :host([data-on]) {opacity:var(--energy,.86);transition-duration:.115s}
   :host([data-popup]) {position:absolute}
@@ -21,15 +20,34 @@ function makeEdge(shell,api){
   }
   .border,.bloom::before {
     padding:var(--line,1.3px);
-    background:radial-gradient(92px 74px at var(--x) var(--y),#ffffffe5,#fff5 23%,transparent 77%),
-      var(--ray) var(--pos,50%) 50% / 160% 100% no-repeat;
     mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
     mask-composite:exclude;
   }
-  .bloom {filter:blur(4px);opacity:var(--bloom,.75)}
+  /* The unlit perimeter stays dark. A white reflection fades around the
+     nearest corner, with no blur pass or coloured layer on neutral frames. */
+  :host(:not([data-kind="composer"])) {
+    box-shadow:0 0 0 1px #000a,inset 0 0 0 1px #08080ae6;
+    --glint:radial-gradient(var(--rx,220px) var(--ry,206px) at var(--x,50%) var(--y,0%),
+      #fff 0% 7%,#ffffffe6 20%,#ffffff8f 44%,#ffffff33 68%,#ffffff0d 86%,#fff0);
+  }
+  :host(:not([data-kind="composer"])) .border {
+    background:var(--glint),linear-gradient(175deg,#33353b,#16171b 40%,#0b0b0d 88%);
+  }
+  :host([data-soft]:not([data-kind="composer"])) {
+    --glint:linear-gradient(120deg,#ffffffbf,#ffffff38 30%,#fff0 65%);
+  }
+  .bloom {display:none}
+  /* Colour is opt-in and confined to the native message composer. */
+  :host([data-kind="composer"]) {
+    --ray:linear-gradient(105deg,#67dcff 0%,#c18cff 10%,#ff7c94 19%,#ffbd44 25%,#fff1a4 28%,#6ef0e4 36%,#6ab4ff 45%,#9682ff 52%,#f572ca 61%,#ff8256 69%,#ffdf62 74%,#72efcf 84%,#57b9ff 91%,#9f89ff);
+  }
+  :host([data-kind="composer"]) .border,:host([data-kind="composer"]) .bloom::before {
+    background:radial-gradient(92px 74px at var(--x) var(--y),#ffffffe5,#fff5 23%,transparent 77%),
+      var(--ray) var(--pos,50%) 50% / 160% 100% no-repeat;
+  }
+  :host([data-kind="composer"]:not([data-soft])) .bloom {display:block;filter:blur(4px);opacity:var(--bloom,.75)}
   .bloom::before {padding:calc(var(--line) + 1px)}
-  :host([data-soft]) .bloom {display:none}
-  :host([data-soft]) .border {background:var(--ray)}
+  :host([data-soft][data-kind="composer"]) .border {background:var(--ray)}
   @media(prefers-reduced-motion:reduce){:host,:host([data-on]){transition:none}}
   @media(forced-colors:active){:host{display:none!important}}
  `)
@@ -110,7 +128,8 @@ function makeEdge(shell,api){
      const r=getComputedStyle(el).borderTopLeftRadius
      const round=parseFloat(r)|| (el.classList.contains('sidebar-foreground')?15:9)
      style.borderRadius=r.endsWith('%')?r:round+'px'
-     edge.dataset.kind=el.matches(composer)?'composer':el.matches('[data-app-action-sidebar-thread-row]')?'row':el.classList.contains('card')?'panel':'control'
+     const input=el.matches(composer)&&el.querySelector('[data-composer-body] .ProseMirror[data-codex-composer="true"][contenteditable="true"]')
+     edge.dataset.kind=input?'composer':el.matches('[data-app-action-sidebar-thread-row]')?'row':el.classList.contains('card')?'panel':'control'
    }
    const pop=el.closest('.popup[popover],.type-popup[popover]')
    if(pop&&pop.getRootNode()?.host?.matches('lumi-home,lumi-meter')){
@@ -123,25 +142,36 @@ function makeEdge(shell,api){
    const origin=pop?.getBoundingClientRect()
    const left=fit(b.left-(origin?.left||0)),top=fit(b.top-(origin?.top||0)+(pop?.scrollTop||0))
    const small=b.height<54||b.width<230
+   const color=edge.dataset.kind==='composer'
    const rect=[left,top,fit(b.width),fit(b.height)].join('/')
    if(recent!==rect){
      recent=rect
      style.transform='translate3d('+left+'px,'+top+'px,0)'
      style.width=fit(b.width)+'px';style.height=fit(b.height)+'px'
-     write('--line',small?'1px':'1.45px')
+     write('--line',small?'1px':color?'1.45px':'1.6px')
+     if(!color){
+       write('--rx',Math.round(clamp(b.width*.53,58,small?130:246))+'px')
+       write('--ry',Math.round(clamp(b.height*.97,40,210))+'px')
+     }
    }
    const gain=api.prefs.highlights/100
    const classic=api.prefs.scene==='classic'
    const amount=(small?.58:.78)+.12*gain
    const tint=classic?1:.86
-   const distance=dist>0?1-dist/17:1-.43*clamp(-dist/(small?54:90),0,1)
-   const intensity=locked?.70:Math.min(1,amount*distance*tint)
+   // Radial falloff already attenuates white at the centre of a card.
+   // Preserve the composer's original response, including its outside reach.
+   const falloff=color ? .43 : .22
+   const distance=dist>0?1-dist/17:1-falloff*clamp(-dist/(small?54:90),0,1)
+   const level=color ? amount*tint : (small ? .72 : .975)+.14*(gain-1)
+   const intensity=locked ? (color ? .70 : .75) : Math.min(1,level*distance)
    write('--energy',intensity.toFixed(2))
    if(!locked){
      write('--x',Math.round(dx)+'px')
      write('--y',Math.round(dy)+'px')
-     write('--pos',Math.round(10+76*clamp(dx/b.width,0,1))+'%')
-     write('--bloom',Math.min(.86,gain*(small?.30:.49)*tint).toFixed(2))
+     if(color){
+       write('--pos',Math.round(10+76*clamp(dx/b.width,0,1))+'%')
+       write('--bloom',Math.min(.86,gain*(small?.30:.49)*tint).toFixed(2))
+     }
    }
    if(!engaged){engaged=true;edge.setAttribute('data-on','')}
  }

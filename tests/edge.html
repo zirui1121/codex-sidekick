@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>流光 · 描边回归测试</title>
+<style>
+ body{background:#101726;color:#fff;font:16px/1.5 system-ui;padding:10px;margin:auto;max-width:770px}
+ #fixture{box-sizing:border-box;width:100%;height:124px;border-radius:18px;background:#18191c}
+ #fixture>*{width:100%;height:100%;margin:0;border-radius:inherit}
+ pre{white-space:pre-wrap}
+</style>
+<h1>流光 · 描边回归测试</h1>
+<p>使用离线样例节点，无需启动 Codex。测试期间请勿移动鼠标。</p>
+<section id="fixture"></section>
+<pre id="status" role="status">检查中…</pre>
+<script src="../skin/edge.js"></script>
+<script>
+'use strict'
+const result=document.getElementById('status'),holder=document.getElementById('fixture')
+const check=(ok,msg)=>{if(!ok)throw new Error(msg)}
+async function verify(){
+  const prefs={spectrum:true,scene:'classic',highlights:100,eco:false}
+  let compose=null
+  const edge=makeEdge(document.body,{prefs,pointer(){},boxes(){return {compose}},reduced(){return false}})
+  // At 240 Hz three frames can finish before the 14 ms pointer throttle.
+  // Wait for two complete tracking intervals, regardless of refresh rate.
+  const frame=()=>new Promise(resolve=>{
+    const ready=performance.now()+35
+    function next(time){if(time>=ready)resolve();else requestAnimationFrame(next)}
+    requestAnimationFrame(next)
+  })
+  const current=()=>document.querySelector('lumi-edge[data-on]')
+  let n=0
+  function mount(markup){
+    const template=document.createElement('template')
+    template.innerHTML=markup
+    holder.replaceChildren(template.content)
+    compose=holder.querySelector('[data-composer-surface-variant]')
+    return holder.querySelector('[data-probe]')||holder.firstElementChild
+  }
+  const point=async(el,dx=32)=>{
+    const bounds=el.getBoundingClientRect()
+    el.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',bubbles:true,composed:true,clientX:bounds.left+dx,clientY:bounds.top+3}))
+    await frame()
+  }
+  const editor='<section data-composer-surface-variant="primary"><div data-composer-body><div class="ProseMirror" data-codex-composer="true" contenteditable="true" data-probe></div></div></section>'
+  const samples=[
+    ['menu','<section role="menuitem"></section>'],
+    ['option','<section role="option"></section>'],
+    ['search','<section role="searchbox" contenteditable="true"></section>'],
+    ['sidebar','<section data-app-action-sidebar-thread-row></section>'],
+    ['rail','<section data-composer-rail></section>'],
+    ['message','<section data-user-message-bubble></section>'],
+    ['code','<div data-local-conversation-final-assistant><pre data-probe>int x = 0</pre></div>'],
+    ['native sidebar','<div class="sidebar-foreground"><button data-probe>选项</button></div>'],
+    ['dialog','<section role="dialog" data-state="open"></section>'],
+    ['non-editor','<section data-composer-surface-variant="primary"></section>'],
+    ['readonly editor',editor.replace('contenteditable="true"','contenteditable="false"')]
+  ]
+  try {
+    for(const eco of [false,true]){
+      prefs.eco=eco;edge.sync()
+      for(const [name,html] of [['input',editor],...samples,['input',editor]]){
+        const el=mount(html)
+        await point(el)
+        const layer=current()
+        check(layer,name+' missing')
+        check(document.querySelectorAll('lumi-edge').length===1,name+' duplicates')
+        const css=getComputedStyle(layer)
+        const input=name==='input'
+        check(css.pointerEvents==='none'&&layer.getAttribute('aria-hidden')==='true',name+' blocks clicks')
+        check(layer.hasAttribute('data-soft')===eco,name+' fall back')
+        const kind=input?'composer':name==='sidebar'?'row':'control'
+        check(layer.dataset.kind===kind,name+' kind '+layer.dataset.kind)
+        check(css.getPropertyValue('--ray').includes('linear-gradient')===input,name+' coloured layer')
+        check(css.getPropertyValue('--glint').includes(eco?'linear-gradient':'radial-gradient')===!input,name+' white layer')
+        check((css.boxShadow==='none')===input,name+' black keyline')
+        n++
+      }
+    }
+    const el=mount(samples[0][1])
+    prefs.eco=false
+    for(const scene of ['classic','ocean','tide','aurora','crystal']){
+      prefs.scene=scene;edge.sync()
+      await point(el,28)
+      check(current().style.getPropertyValue('--x')==='28px',scene+' glint')
+      await point(el,108)
+      check(current().style.getPropertyValue('--x')==='108px',scene+' tracking')
+      check(!getComputedStyle(current()).getPropertyValue('--ray'),scene+' leaked colour')
+      n++
+    }
+    prefs.spectrum=false;edge.sync();await point(el);check(!current(),'disabled')
+    prefs.spectrum=true;document.documentElement.dataset.theme='light';edge.sync();await point(el)
+    check(!current(),'native light mode')
+    document.documentElement.dataset.theme='dark';edge.sync()
+    const modal=mount('<section role="dialog" aria-modal="true" data-state="open"><button data-probe role="menuitem">确认</button></section>')
+    await point(modal)
+    check(!current(),'confirmation dialog')
+  }finally{edge.destroy();holder.replaceChildren()}
+  check(!document.querySelector('lumi-edge'),'cleanup')
+  return n
+}
+verify().then(n=>{result.textContent='通过 '+n+' 个描边场景，以及开关、浅色模式、模态弹窗和清理检查。';result.dataset.pass='true'})
+.catch(e=>{result.textContent='检查失败 · '+e.message;result.dataset.pass='false'})
+</script></html>

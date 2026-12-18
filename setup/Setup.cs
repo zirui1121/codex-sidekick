@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.2.1.0")]
 
 internal static class Setup {
     const string Name = "Codex 流光";
@@ -356,7 +356,7 @@ internal static class Setup {
             Step("正在准备原生外观组件");
             Extract(stage,python,node);
             if(own&&plugin&&market==Market&&File.Exists(Exe)&&File.Exists(Link)&&Running(Exe)){
-                Step("正在更新流光 3.2 外观，保留已打开的对话");
+                Step("正在更新流光 3.2.1 外观，保留已打开的对话");
                 UpdateView(stage,backup);
                 return;
             }
@@ -457,11 +457,11 @@ internal static class Setup {
             ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(478,242),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
-            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光 3.2" : "安装流光 3.2", AutoSize=true, Left=24,Top=19,
+            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光 3.2.1" : "安装流光 3.2.1", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
             var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(198,221,249),
                 Text=Uninstall ? "移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。" :
-                     "原版 Codex 的深蓝动效、炫彩描边、对话字号和本机统计。专用快捷方式通过本机进程间调试管道加载。首次安装备份并更新深色配色。\n\n" + App, AutoEllipsis=true };
+                     "原版 Codex 的深蓝动效、黑框白光、输入框彩边、对话字号和本机统计。专用快捷方式通过本机进程间调试管道加载。首次安装备份并更新深色配色。\n\n" + App, AutoEllipsis=true };
             var progress=new ProgressBar { Visible=false, Left=30,Top=165,Width=418,Height=4,Style=ProgressBarStyle.Marquee };
             Func<string,int,Button> button=delegate(string caption,int left) {
                 var b=new Button {Left=left,Top=187,Height=34,Width=98,Text=caption,FlatStyle=FlatStyle.Flat,

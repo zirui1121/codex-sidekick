@@ -23,7 +23,7 @@ function makePanel(placement,base,api,panelCss){
    minus:'M5 12h14',plus:'M5 12h14M12 5v14',
    stats:'M4 19V9M10 19V5M16 19v-7M22 19V3'
  }
- let active='overview',period=api.prefs.period,snapshot=null,condensed=false,finger='',lastPlot='',hover=0,alive=true
+ let active='overview',period=api.prefs.period,snapshot=null,condensed=false,finger='',lastPlot=''
  function node(tag,cls,text){
    const e=document.createElement(tag)
    if(cls)e.className=cls
@@ -299,13 +299,13 @@ function makePanel(placement,base,api,panelCss){
      update()
    }
    for(const [key,label,desc] of [
-     ['spectrum','炫彩描边','鼠标靠近时沿边缘亮起'],
+     ['spectrum','悬停描边','输入框保留炫彩描边，其他区域为黑色细边和白色高光'],
      ['eco','轻量模式','暂停背景流动、折射与模糊'],
      ['smooth','平滑光标','包含中文组字'],
      ['height','输入框高度','双击输入框上沿也可恢复']
    ]){
      const row=node('div','opt'),title=node('span','',label)
-     if(key==='spectrum')title.append(node('i','prism'))
+     if(key==='spectrum')title.append(node('i','glint'))
      row.title=desc
      const b=button(label,null,()=>{
        const v=key==='height'?0:!pref[key]
@@ -315,7 +315,7 @@ function makePanel(placement,base,api,panelCss){
        else b.textContent='已恢复'
        syncControls()
      },'')
-     b.dataset.control=key;b.title=desc
+     b.dataset.control=key;b.title=desc;b.setAttribute('aria-description',desc)
      if(key==='height'){b.textContent='恢复自动';b.setAttribute('aria-label','恢复输入框自动高度')}
      else{b.setAttribute('role','switch');b.setAttribute('aria-checked',String(pref[key]))}
      row.append(title,b);switches.append(row)
@@ -536,15 +536,6 @@ function makePanel(placement,base,api,panelCss){
    api.clearEdge()
  })
  mini.type='button';mini.addEventListener('click',open)
- card.addEventListener('pointermove',e=>{
-   if(hover||api.reduced()||api.prefs.eco||e.pointerType==='touch')return
-   hover=requestAnimationFrame(()=>{
-     hover=0;if(!alive)return
-     const b=card.getBoundingClientRect()
-     card.style.setProperty('--lx',Math.round(e.clientX-b.x)+'px')
-     card.style.setProperty('--ly',Math.round(e.clientY-b.y)+'px')
-   })
- },{passive:true})
  refresh()
  return {host,open,readSync,readingState(){if(active==='options')syncControls()},
    get editing(){return typePop.matches(':popover-open')||active==='options'&&(popup.matches(':popover-open')||finger==='home')},
@@ -567,7 +558,6 @@ function makePanel(placement,base,api,panelCss){
    },
    sync(){refresh();if(active==='options')host.toggleAttribute('data-eco',api.prefs.eco||api.reduced())},
    destroy(){
-     alive=false;cancelAnimationFrame(hover)
      if(typePop.matches(':popover-open'))typePop.hidePopover()
      if(popup.matches(':popover-open'))popup.hidePopover()
      host.remove()

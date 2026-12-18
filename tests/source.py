@@ -46,6 +46,7 @@ skin/shell.css
 stats/stats.py
 stats/test_stats.py
 tests/bundle.cjs
+tests/edge.html
 tests/package.py
 tests/source.py
 """.split()
