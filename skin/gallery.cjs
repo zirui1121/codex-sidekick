@@ -25,13 +25,14 @@ function options(p){
    ...looks[id],spectrum:p?.spectrum!==false,scene:id,looks,
    interactive:p?.interactive!==false,dimLong:p?.dimLong!==false,respond:p?.respond!==false,
    follow:p?.follow!==false,autoEco:p?.autoEco!==false,quota:p?.quota!==false,
-   paste:p?.paste!==false,pins:p?.pins!==false,unified:p?.unified!==false}
+   paste:p?.paste!==false,pins:p?.pins!==false,unified:p?.unified!==false,
+   questions:p?.questions!==false,transfer:p?.transfer!==false,formulas:p?.formulas!==false}
 }
 // A secondary window can have a previous preference snapshot during a drag.
 // Merge only edits made in that window, never the rest of its stale copy.
 function mergeOptions(saved,before,after){
  const x=options(saved),a=options(before),b=options(after)
- for(const k of ['period','height','compact','smooth','eco','spectrum','scene','interactive','dimLong','respond','follow','autoEco','quota','paste','pins','unified']){
+ for(const k of ['period','height','compact','smooth','eco','spectrum','scene','interactive','dimLong','respond','follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas']){
    if(b[k]!==a[k])x[k]=b[k]
  }
  for(const {id} of scenes)for(const k of ['brightness','highlights','flow']){

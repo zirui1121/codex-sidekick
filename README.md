@@ -1,4 +1,4 @@
-# 流光 3.3.0 · Codex 原生界面增强源码
+# 流光 3.4.0 · Codex 原生界面增强源码
 
 [使用说明](Lumi-使用说明.md) 与 [验证记录](Lumi-验证记录.md) 面向使用者。验证记录中的录屏和截图位于交付目录，另行提供。在 Windows x64 上构建。所有运行时代码都在本压缩包内，无需安装 npm 包或 Python 第三方包。
 
@@ -7,7 +7,7 @@
 - Windows x64、PowerShell 7、.NET Framework 4.x 及其 C# 编译器
 - 通过 Windows 正式安装包安装的 Node.js 20+ x64、带 sqlite3 的 Python 3.12+
 - 安装及安装器集成测试还需要 Microsoft Store 版 Codex，且开启 `chatgpt-desktop.exe` 应用执行别名。`--busy` 额外需要命令行能找到 `codex`。
-- 直达入口实测版本为 `OpenAI.Codex 26.1212.4238.0`。窗口标记、启动别名和 Chromium 接口可能随更新变化。应用结构不匹配时，先从商店原入口正常启动。
+- 直达入口实测版本为 `OpenAI.Codex 26.1212.5555.0`。窗口标记、启动别名和 Chromium 接口可能随更新变化。应用结构不匹配时，先从商店原入口正常启动。
 
 ## 构建与离线单元测试
 
@@ -15,7 +15,7 @@
 
 ```powershell
 .\build.ps1 -OutFile .\release\Lumi-Setup.exe
-node --test .\tests\bundle.cjs .\tests\desk.cjs
+node --test .\tests\bundle.cjs .\tests\desk.cjs .\tests\clippings.cjs
 python -B -m unittest discover -s .\stats -p 'test_*.py' -v
 python -I -B .\ideas\render.py .\release
 python -I -B .\tests\source.py .\release\Lumi-Source.zip
@@ -31,7 +31,16 @@ python -I -B .\tests\source.py .\release\Lumi-Source.zip
 
 `ideas/issues.html` 是离线投票清单，直接打开时使用相对路径读取项目已有的海面素材。`ideas/render.py` 生成内嵌素材的单文件 `Lumi-GitHub.html`。它不在安装器载荷中。原始 GitHub 报告以原帖更新为准。
 
+## 选段、传递和公式
+
+- `skin/clippings.js` 和 `skin/clippings.css` 负责选区工具条、分段追问、暂存和确认弹窗。内容仅留在当前渲染窗口的内存中。窗口切换账户时清空，追加前再次核对会话、可见编辑器和输入法状态。只有用户确认才向原生编辑器追加纯文本。发送由用户操作。
+- `skin/extract.js` 按正文范围提取文字、代码和公式的原始标注，跳过操作区。新聊天还没有会话标识，只接受用户自己切换且确认时仍是同一个输入框的情况。传递失败后允许手动复制。
+- `skin/notation.js` 按需调用本地 `skin/katex.min.js`，仅使用 MathML 输出。禁用可信命令，限制单式长度、展开次数和尺寸，不会修改原消息。参考 [KaTeX 参数](https://katex.org/docs/options) 和 [安全说明](https://katex.org/docs/security)。
+- 包内 KaTeX 0.19.1 保留 MIT 许可全文。原始 `dist/katex.min.js` 的 SHA-256 为 `fa140498b8cfc8302cbe5e7cb1bdbc1f952bc38b3fa258ede09e73edbf9a74bc`。加入许可后的文件为 `f11ab599c92c96113f0fc15e1de4d5c98a18f13c4c3adc72dcba4fa0f4e18764`。不需要在线下载脚本或字体。
+
 ## 集成测试
+
+选段测试使用 `tests/clippings.html` 模拟两种来源。可选安装 Python Playwright 和 Chrome 后运行 `python -B -X utf8 .\tests\clippings.py`，检查多段选区、输入法组合、同名会话、双向切换、二次确认、保留草稿、复制失败及公式试排。加 `--quick` 只测第一组，或加 `--shots .\lab\shots` 导出模拟界面截图。夹具使用单独的页面和模拟剪贴板，不需要真实账户。
 
 `tests/stream.html` 会在模拟的原生对话里检查跟随与停读、保持选区、主动回到底部、书签定位、连续两次粘贴反馈与退出清理。图片来自本地样例，不访问系统剪贴板。
 
@@ -79,7 +88,7 @@ python -B -X utf8 .\tests\package.py --active
 | `setup/Setup.cs` | 检查依赖和安装目录、迁移旧版、注册本地插件、管理界面、卸载及恢复 |
 | `setup/Shortcuts.cs` | 识别已安装应用和已知入口，按原始字节备份、替换、回滚、还原快捷方式 |
 
-本次安装器和界面组件为 3.3.0，保留 3.0.0 托盘程序与 MCP 接口。桌面启动后 `native-status.json` 会报告运行中的外观版本。安装器可以在完全退出时重装，也可在 3.x 正运行且依赖一致的情况下更新界面和入口。升级旧版统计模块时校验原文件的 SHA-256，保持 v3 索引格式，只增加可选的完成时间。新程序在下一次启动时读取。安装前核对程序归属、目录与宿主版本，逐项替换，遇到锁定文件时回滚。`--active` 测试可通过 `LUMI_TEST_PRIOR_STATS` 指定原版 3.2.2 的 `stats.py`，额外检验兼容更新。
+本次安装器和界面组件为 3.4.0，保留 3.0.0 托盘程序与 MCP 接口。桌面启动后 `native-status.json` 会报告运行中的外观版本。安装器可以在完全退出时重装，也可在 3.x 正运行且依赖一致的情况下更新界面和入口。升级旧版统计模块时校验原文件的 SHA-256，保持 v3 索引格式，只增加可选的完成时间。新程序在下一次启动时读取。安装前核对程序归属、目录与宿主版本，逐项替换，遇到锁定文件时回滚。`--active` 测试可通过 `LUMI_TEST_PRIOR_STATS` 指定原版 3.2.2 的 `stats.py`，额外检验兼容更新。
 
 流光需要一个具备页面执行能力的本机进程间管道。发布代码没有本地 HTTP 调试服务、远程页面脚本入口、录屏功能或管理对话的 RPC。修改展示层时，保留主页面和窗口校验、指令白名单、选区及减少动态效果下的系统光标回退。检查安装包时可使用交付目录的 `SHA256SUMS.txt` 对照。
 

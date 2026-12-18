@@ -6,7 +6,7 @@ const {NativeSkin}=require('./paint.cjs')
 const base=path.dirname(__dirname),data=path.join(base,'..','data','native')
 const alias=path.join(process.env.LOCALAPPDATA,'Microsoft','WindowsApps','OpenAI.Codex_2p2nqsd0c76g0','chatgpt-desktop.exe')
 const report=state=>{
-  try{fs.writeFileSync(path.join(data,'native-status.json'),JSON.stringify({version:'3.3.0',status:state,at:Date.now()}))}catch{}
+  try{fs.writeFileSync(path.join(data,'native-status.json'),JSON.stringify({version:'3.4.0',status:state,at:Date.now()}))}catch{}
   try{if(!process.stdout.destroyed)process.stdout.write(state+'\n')}catch{}
 }
 process.stdout.on('error',()=>{})

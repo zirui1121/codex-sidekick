@@ -39,6 +39,11 @@ skin/tide.webp
 skin/environments.js
 skin/gallery.cjs
 skin/bundle.cjs
+skin/clippings.js
+skin/clippings.css
+skin/notation.js
+skin/extract.js
+skin/katex.min.js
 skin/conversation.css
 skin/desk.css
 skin/desk.js
@@ -59,6 +64,9 @@ tests/bundle.cjs
 tests/desk.cjs
 tests/desk.html
 tests/stream.html
+tests/clippings.html
+tests/clippings.py
+tests/clippings.cjs
 tests/edge.html
 tests/package.py
 tests/source.py
@@ -78,7 +86,7 @@ def bundle(out):
                 text=data.decode('utf-8-sig').replace('\\','/').casefold()
                 for private in [root, Path.home()]:
                     assert private.as_posix().casefold() not in text, name
-            info = ZipInfo(name, date_time=(2026,12,16,0,0,0))
+            info = ZipInfo(name, date_time=(2026,12,17,0,0,0))
             info.create_system=3
             info.external_attr=0o100644 << 16
             archive.writestr(info,data,compress_type=ZIP_DEFLATED,compresslevel=9)

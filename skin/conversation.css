@@ -82,3 +82,6 @@
 @media (prefers-reduced-motion:reduce) {
  lumi-sources button {transition:none}
 }
+html[data-lumi-math] :is([data-markdown-text-style=assistant-message],[data-user-message-bubble],[data-chatgpt-conversation-turn],[data-chatgpt-assistant-response]) :is(.katex,.katex-error,math):not(a *,button *){
+ cursor:zoom-in
+}

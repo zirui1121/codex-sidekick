@@ -194,6 +194,7 @@ class Session {
         (target/name).write_text('/* v3.0 '+name+' */',encoding='ascii')
     additions=['skin/'+item for item in ('reading.js','environments.js','gallery.cjs','aurora.webp','crystal.webp','ocean.webp','tide.webp')]
     additions+=['client/books.cjs','client/limits.cjs','skin/stream.js','skin/sidebar.js','skin/desk.js','skin/desk.css','skin/conversation.css']
+    additions+=['skin/'+item for item in ('extract.js','clippings.js','clippings.css','notation.js','katex.min.js')]
     prior=os.environ.get('LUMI_TEST_PRIOR_STATS')
     if prior:
         import hashlib

@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.4.0.0")]
 
 internal static partial class Setup {
     const string Name = "Codex 流光";
@@ -221,6 +221,9 @@ internal static partial class Setup {
         if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp) ||
            !File.Exists(Path.Combine(target,@"client\desktop.cjs")) || !File.Exists(Path.Combine(target,@"skin\bundle.cjs")) ||
            !File.Exists(Path.Combine(target,@"client\books.cjs")) || !File.Exists(Path.Combine(target,@"client\limits.cjs")) ||
+           !File.Exists(Path.Combine(target,@"skin\clippings.css")) || !File.Exists(Path.Combine(target,@"skin\clippings.js")) ||
+           !File.Exists(Path.Combine(target,@"skin\extract.js")) || !File.Exists(Path.Combine(target,@"skin\notation.js")) ||
+           !File.Exists(Path.Combine(target,@"skin\katex.min.js")) ||
            !File.Exists(Path.Combine(target,@"skin\conversation.css")) || !File.Exists(Path.Combine(target,@"skin\desk.css")) ||
            !File.Exists(Path.Combine(target,@"skin\sidebar.js")) || !File.Exists(Path.Combine(target,@"skin\stream.js")) ||
            !File.Exists(Path.Combine(target,@"skin\desk.js")) || !File.Exists(Path.Combine(target,"stats.py")) ||
@@ -468,7 +471,7 @@ internal static partial class Setup {
             ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(536,300),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
-            var title=new Label { Text=Uninstall ? "卸载流光" : ShortcutsOnly ? (RestoreShortcuts?"恢复原入口":"启用直达") : exists ? "管理流光 3.3.0" : "安装流光 3.3.0", AutoSize=true, Left=24,Top=19,
+            var title=new Label { Text=Uninstall ? "卸载流光" : ShortcutsOnly ? (RestoreShortcuts?"恢复原入口":"启用直达") : exists ? "管理流光 3.4.0" : "安装流光 3.4.0", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
             var info=new Label { Left=27,Top=67,Width=482,Height=137, ForeColor=Color.FromArgb(198,221,249),
                 Text=Uninstall ? removal : ShortcutsOnly ? (RestoreShortcuts?restore:direct) :

@@ -25,9 +25,9 @@ function makeSidebar(shell,api){
  const localKey=/^local:([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/i
  const watch=['data-app-action-sidebar-thread-id','data-sidebar-chatgpt-conversation-key','data-sidebar-archive-chatgpt-id',
    'data-app-action-sidebar-thread-title','data-app-action-sidebar-section-heading','data-app-action-sidebar-section-collapsed',
-   'data-app-action-sidebar-thread-active','data-sidebar-indicator','aria-current','aria-label']
+   'data-app-action-sidebar-thread-active','data-sidebar-active-conversation','data-sidebar-indicator','aria-current','aria-label']
  let rail=null,timer=0,filter='all',tasks=[],signature='',mode='',pending=null,session=null
- let active='',lastPanel=null,lastHeader=null,cacheText='',feedback='',feedbackTimer=0
+ let active='',lastPanel=null,lastHeader=null,cacheText='',feedback='',feedbackTimer=0,routeStamp=''
  const seen=new Map(),marks=new Set(),filtered=new Set(),badges=new Map(),described=new Map()
  const el=(name,text)=>{const n=document.createElement(name);if(text)n.textContent=text;return n}
  const panel=el('lumi-sources'),bar=el('lumi-picker'),shelf=el('lumi-shelf'),msg=el('lumi-hint')
@@ -83,11 +83,14 @@ function makeSidebar(shell,api){
      const source=chat?'ChatGPT':'Codex',id=chat?'':localKey.exec(raw)?.[1]?.toLowerCase()||''
      const hit=titleAction(item)
      const title=(row.getAttribute('data-app-action-sidebar-thread-title')||hit?.getAttribute('aria-label')||hit?.querySelector('[data-thread-title]')?.textContent||hit?.textContent||'').trim().slice(0,140)
-     const selected=row.matches('[data-app-action-sidebar-thread-active=true],[aria-current=page]')||!!item.querySelector('[aria-current=page],[data-sidebar-active-conversation=true]')
+     const current='[data-app-action-sidebar-thread-active=true],[aria-current=page],[data-sidebar-active-conversation=true]'
+     const selected=row.matches(current)||item.matches(current)||!!item.querySelector(current)||!!item.parentElement?.closest('[data-sidebar-active-conversation=true]')
+     const chatId=chat&&(item.getAttribute('data-sidebar-archive-chatgpt-id')||item.querySelector('[data-sidebar-archive-chatgpt-id]')?.getAttribute('data-sidebar-archive-chatgpt-id')||key)
+     const address=chat?'ChatGPT|'+chatId.replace(/^chatgpt:/i,''):id?'Codex|'+id:''
      const status=(item.matches('[data-sidebar-indicator]')?item:item.querySelector('[data-sidebar-indicator]'))?.getAttribute('data-sidebar-indicator')
      const task=/^(approval|waitingForApproval|waiting_for_approval|waitingForInput|waiting_for_input|needs-input|needs-approval)$/.test(status)?'wait':status==='working'?'run':status?'other':''
      const project=row.closest('[data-app-action-sidebar-project-label]')?.getAttribute('data-app-action-sidebar-project-label')?.trim().slice(0,60)
-     used.add(item);out.push({item,row,hit,title,source,id,key:source+'|'+key,selected,task,project})
+     used.add(item);out.push({item,row,hit,title,source,id,key:source+'|'+key,address,selected,task,project})
    }
    return out
  }
@@ -158,18 +161,18 @@ function makeSidebar(shell,api){
    const identity=account?accountLabel(account):''
    if(!account||session?.node!==account||session?.identity!==identity){
      if(session){
-       cancel();feedback='';filter='all';api.desk.accountChanged?.()
+       cancel();feedback='';filter='all';api.desk.accountChanged?.();api.resetClippings?.()
      }
      profileWatch.disconnect()
-     seen.clear();session=account?{node:account,identity}:null
+     seen.clear();session=account?{node:account,identity,token:Symbol()}:null
      if(account)profileWatch.observe(account,{attributes:true,attributeFilter:['aria-label'],characterData:true,childList:true,subtree:true})
    }
  }
  function remember(list){
    if(!session||!mode||!list.length)return
    for(const [k,r] of seen)if(r.mode===mode)seen.delete(k)
-   for(const {source,key,title} of list.slice(0,18)){
-     if(title&&source===mode)seen.set(key,{source,key,title,mode})
+   for(const {source,key,title,address} of list.slice(0,18)){
+     if(title&&source===mode)seen.set(key,{source,key,title,mode,address})
    }
  }
  function renderShelf(list){
@@ -238,6 +241,8 @@ function makeSidebar(shell,api){
    }
    accountGuard()
    const all=rows(rail),local=new Map()
+   const currentKeys=all.filter(r=>r.selected).map(r=>r.address).join('\n')
+   if(currentKeys!==routeStamp){routeStamp=currentKeys;api.routeChanged?.()}
    for(const v of all)if(v.id&&v.title&&v.hit){
      const old=local.get(v.id)
      if(!old||(!old.project&&v.project)||(!old.task&&v.task))local.set(v.id,v)
@@ -276,8 +281,34 @@ function makeSidebar(shell,api){
  })
  window.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()},{capture:true,signal})
  window.addEventListener('pointerdown',()=>{if(pending)cancel()},{capture:true,signal})
+ // The selection tools see only an opaque account token, never the profile name.
+ // Resolve targets again on each click. Titles can change or be identical.
+ function clipInfo(full=false){
+   if(rail!==shell.querySelector('.sidebar-foreground'))sync()
+   accountGuard()
+   const all=rows(rail),targets=new Map(),selected=new Set()
+   for(const {address,title,source,project,hit,selected:current} of all){
+     if(!address||address.length>270)continue
+     if(current)selected.add(address)
+     if(!hit||!title||(!full&&!current))continue
+     if(!targets.has(address)||project)targets.set(address,{address,title,source,project})
+   }
+   if(full&&session&&api.prefs.unified)for(const {address,source,title} of seen.values()){
+     if(address&&!targets.has(address))targets.set(address,{address,title,source})
+   }
+   return {account:session?.token,keys:[...selected],targets:[...targets.values()]}
+ }
+ function openClip(address,account){
+   if(!account||clipInfo().account!==account||!address)return false
+   const choice=rows(rail).find(r=>r.address===address&&r.hit)
+   if(choice)return nativeOpen(choice)
+   const cached=[...seen.values()].find(r=>r.address===address)
+   if(!cached||!api.prefs.unified||pending)return false
+   switchMode(cached.mode,cached.key)
+   return !!pending||currentMode()===cached.mode
+ }
  sync()
- return {sync,schedule,check(){
+ return {sync,schedule,clipInfo,openClip,check(){
     if(!rail?.isConnected||session&&!session.node.isConnected||!panel.isConnected&&api.prefs.unified&&rail?.querySelector('[data-app-action-sidebar-section-collapsed=false][data-app-action-sidebar-section-heading=Recents] [data-sidebar-nav-list]'))schedule()
     if(api.prefs.unified&&((lastHeader&&!lastHeader.isConnected)||(lastPanel&&!lastPanel.isConnected)))schedule()
    },open(id){

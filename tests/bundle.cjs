@@ -26,7 +26,8 @@ test('renderer payload contains only aggregate counters and the selected row',()
  assert.equal(chosen.periods.all.cached,60)
 })
 test('only bounded preferences and known controls cross the bridge',()=>{
- const {scene,looks,interactive,dimLong,respond,paste,pins,autoEco,follow,unified,quota,...old}=bundle.options({height:-5,smooth:0,eco:'yes',period:'8'})
+ const {scene,looks,interactive,dimLong,respond,paste,pins,autoEco,follow,unified,quota,questions,transfer,formulas,...old}=bundle.options({height:-5,smooth:0,eco:'yes',period:'8'})
+ assert(questions&&transfer&&formulas)
  assert(paste&&pins&&autoEco&&follow&&unified&&quota)
  assert.deepEqual(old,{period:'7',height:0,eco:false,smooth:true,compact:false,brightness:90,highlights:130,flow:100,spectrum:true})
  assert.equal(scene,'classic');assert(interactive&&dimLong&&respond)
@@ -36,7 +37,7 @@ test('only bounded preferences and known controls cross the bridge',()=>{
  assert.throws(()=>bundle.action('archive'))
  for(const mode of ['dashboard','show','pause','editor'])assert(bundle.action(mode).includes(mode))
 })
-test('the package has no second chat UI, port listener, content capture, or thread RPC',()=>{
+test('no second chat UI, port listener, DOM editor rewrite or host thread RPC',()=>{
  const src=bundle.init({})
  new Function('return '+src)
  assert(src.includes('compositionupdate'))
@@ -152,7 +153,13 @@ test('every scene is locally bundled, labelled and distinct, including its stati
  assert(js.length<1400000)
  assert(js.includes('radiogroup')&&js.includes('aria-checked'))
  assert(js.includes('prefers-reduced-motion')&&js.includes('data-lumi-front'))
- assert(!/fetch\(|new WebSocket|readPixels\(|getDisplayMedia/.test(js))
+ // KaTeX's parser uses Parser.fetch() for one-token lookahead. Pin that
+ // dependency exactly rather than excluding arbitrary method calls.
+ const katex=fs.readFileSync(path.join(__dirname,'../skin/katex.min.js'),'utf8')
+ assert.equal(require('node:crypto').createHash('sha256').update(katex).digest('hex'),'f11ab599c92c96113f0fc15e1de4d5c98a18f13c4c3adc72dcba4fa0f4e18764')
+ assert(js.includes(katex))
+ assert(!/fetch\(|new WebSocket|readPixels\(|getDisplayMedia|XMLHttpRequest/.test(js.replace(katex,'')))
+ assert(!/\b(?:window|self|globalThis)\.fetch\(|XMLHttpRequest|WebSocket|readPixels\(|getDisplayMedia/.test(katex))
 })
 test('unknown scenes and extra fields never reach the renderer or stored preferences',()=>{
  const raw=JSON.parse('{"scene":"file:///hidden.png","looks":{"secret":{"payload":1},"__proto__":{"polluted":true},"ocean":{"flow":-400,"highlights":900,"brightness":"abc","img":"file:///hidden.png"}},"interactive":false,"respond":false,"dimLong":false}')

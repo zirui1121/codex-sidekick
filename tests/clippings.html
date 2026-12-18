@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-lumi="3">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none';">
+<title>流光 3.4 · 选段与公式的离线样例</title>
+<link rel="stylesheet" href="../skin/conversation.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#eef6ff;background:#081428 url(../skin/ocean.webp) center/cover;font:15px/1.7 "Segoe UI Variable","Microsoft YaHei UI",sans-serif}
+button,textarea{font:inherit;color:inherit}button{background:transparent;cursor:pointer;border:none;border-radius:11px}
+#shell{display:flex;background:linear-gradient(125deg,#0a1b35ad,#030e1dc4);height:100dvh}
+aside{width:292px;flex:none;background:#060e1dbd;padding:20px 12px;display:flex;flex-direction:column;gap:24px;border-right:1px solid #b6dbfb33;overflow:auto}
+aside strong{display:block;font-size:19px;margin-inline:10px}aside small{font-size:13px;color:#b1c1db;padding-inline:9px}
+[data-interactive-row-button]{width:100%;display:flex;align-items:center;padding:10px;text-align:left;color:#cdd8e8;font-size:14px}
+[data-interactive-row-button]:hover{background:#ffffff0c}
+[aria-current]{background:#c2daff1c;box-shadow:inset 0 1px #ffffff29}
+#profile{margin-top:auto;text-align:left;color:#bfcae1;font-size:13px}
+main{flex:1;min-width:0;height:100dvh;padding:20px clamp(12px,5vw,90px);display:flex;flex-direction:column}
+#heading{font-weight:550;font-size:17px;display:flex;align-items:center}
+#sample{font-size:12px;color:#a9c0d9}
+section{margin-top:7px}article{padding-top:22px;overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
+h2{font-size:20px;line-height:1.3}
+p{margin:12px 0 20px}
+pre{background:#071424ae;border:1px solid #b6dbfb22;border-radius:13px;padding:15px;white-space:pre-wrap}
+.katex{display:inline-block;font-family:"Cambria Math",math;font-size:19px}
+#composer{border-radius:18px;background:#071324ba;margin-top:58px;padding:14px;box-shadow:inset 0 1px #c2daff77,inset 0 0 0 1px #b4d8ff55}
+.ProseMirror,textarea{font-size:14px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+#composer :is(.ProseMirror,textarea){background:transparent;display:block;width:100%;min-height:68px;max-height:18vh;border:none;margin:0;outline:none}
+.ProseMirror p{margin:0}#composer small{color:#afc6e3}
+html[data-theme=light] body,html[data-theme=light] #shell{background:#e2ecf7;color:#132943}html[data-theme=light] aside,html[data-theme=light] #composer,html[data-theme=light] pre{background:#f2f7ff;color:#132943}html[data-theme=light] aside :is(button,small){color:#24354b}
+@media(max-width:780px){aside{display:none}main{padding:14px}article{padding-top:10px}}
+</style>
+</head>
+<body>
+<div id="shell">
+ <aside class="sidebar-foreground" data-sidebar-navigation-root>
+  <strong>Codex</strong>
+  <div data-app-action-sidebar-section data-app-action-sidebar-section-heading="Recents" data-app-action-sidebar-section-collapsed="false">
+   <small>最近</small>
+   <section data-sidebar-nav-list id="rows"></section>
+  </div>
+  <button id="profile" data-testid="accounts-profile-button" aria-haspopup="menu" aria-label="账户菜单">流光 · 本地样例</button>
+ </aside>
+ <main class="thread-scroll-container" data-app-shell-active-page="true">
+  <div id="heading" data-app-action-thread-title></div>
+  <span id="sample">离线示例 · 模拟会话与输入框，未连接真实账户</span>
+  <article id="conversation"></article>
+  <div id="composer"></div>
+ </main>
+</div>
+<script src="../skin/katex.min.js"></script>
+<script src="../skin/sidebar.js"></script>
+<script src="../skin/extract.js"></script>
+<script src="../skin/notation.js"></script>
+<script src="../skin/clippings.js"></script>
+<script>
+const get=q=>document.querySelector(q)
+const shell=get('#shell'),list=get('#rows'),thread=get('#conversation'),composer=get('#composer')
+const lumiTeX=()=>katex
+const names=['微积分期末复习','整理积分公式讲义','整理积分公式讲义','优化输入框动效']
+const uid=i=>'aa00bbaa-0123-4678-9999-'+String(i+1).padStart(12,'0')
+const sampleCode='int *p = a;\nint n = *p++;'
+const sampleTeX=String.raw`\int_0^1 x^2\,dx = \left[\frac{x^3}{3}\right]_0^1 = \frac{1}{3}`
+let mode=0,blocked=false,deliveries=0,forces=0
+const drafts=['原有学习计划。','请沿用上次的排版。','不同的草稿。','']
+function makeRow(i){
+ const item=clipEl('div'),row=clipEl('div'),b=clipEl('button'),t=clipEl('span')
+ item.setAttribute('role','listitem');item.id='t'+i
+ b.dataset.interactiveRowButton='true';t.dataset.threadTitle='true';t.textContent=names[i]
+ if(i===0||i===2){
+   item.dataset.sidebarChatgptConversationKey='chatgpt:'+uid(i);row.dataset.sidebarArchiveChatgptId=uid(i)
+ }else{
+   row.dataset.appActionSidebarThreadId='local:'+uid(i)
+   row.dataset.appActionSidebarThreadTitle=names[i]
+   row.dataset.appActionSidebarThreadRow=''
+ }
+ b.append(t);row.append(b);item.append(row);list.append(item)
+ b.addEventListener('click',()=>change(i))
+}
+names.forEach((_,i)=>makeRow(i))
+function change(i,plain=false){
+ mode=i
+ for(const [j,row] of [...list.children].entries()){
+   const b=row.querySelector('button')
+   if(i===j)b.setAttribute('aria-current','page')
+   else b.removeAttribute('aria-current')
+ }
+ const chat=i===0||i===2
+ thread.replaceChildren();composer.replaceChildren()
+ delete thread.dataset.chatgptConversationTurn;delete thread.dataset.responseUpdateThread;delete thread.dataset.chatgptSelectionConversationId
+ delete composer.dataset.chatgptComposer;delete composer.dataset.codexComposerRoot
+ get('#heading').textContent=names[i]
+ composer.dataset.composerPlacement='thread'
+ if(chat){
+   composer.dataset.chatgptComposer='true';thread.dataset.chatgptConversationTurn='true'
+   thread.dataset.chatgptSelectionConversationId=uid(i)
+ }else{
+   composer.dataset.codexComposerRoot='true';thread.dataset.responseUpdateThread=uid(i)
+ }
+ const text=clipEl('div');text.dataset.markdownTextStyle='assistant-message'
+ text.append(clipEl('h2','','从函数图像理解积分'))
+ const line=clipEl('p','first','先画出曲线，再用矩形近似曲线下方的面积。')
+ const more=clipEl('p','second','把每个小区间的宽度缩小一半，观察误差怎样变化。')
+ const math=clipEl('p','formula')
+ katex.render(sampleTeX,math,{displayMode:true,output:'mathml',trust:false})
+ const raw=clipEl('p','raw',String.raw`\[\frac{1}{2}\]这是公式后面的解释。`)
+ text.append(line,more,math,raw,clipEl('pre','program',sampleCode))
+ thread.append(text)
+ const field=clipEl(plain?'textarea':'div','ProseMirror')
+ if(plain){
+   field.value=drafts[i]
+   field.addEventListener('input',()=>{drafts[i]=field.value;deliveries++})
+ }else{
+   field.contentEditable='true'
+   if(!chat)field.dataset.codexComposer='true'
+   const p=clipEl('p','',drafts[i]);field.append(p)
+   field.addEventListener('paste',e=>{
+     if(blocked)return
+     const sel=getSelection(),str=e.clipboardData.getData('text/plain')
+     if(!sel.isCollapsed||!field.contains(sel.anchorNode))throw Error('selection escaped')
+     e.preventDefault();sel.getRangeAt(0).insertNode(document.createTextNode(str))
+     deliveries++;drafts[i]=field.textContent
+   })
+ }
+ field.addEventListener('keydown',e=>{if(e.key==='Enter')forces++})
+ composer.append(field,clipEl('small','',chat?'ChatGPT':'Codex'))
+}
+change(0)
+const api={prefs:{questions:true,transfer:true,formulas:true,unified:true},get id(){return mode%2?uid(mode):''},desk:{tasks(){}},routeChanged:()=>clips?.schedule(),resetClippings:()=>clips?.clear()}
+let clips=null
+const side=makeSidebar(shell,api)
+clips=makeClippings(shell,api,side,'')
+const style=document.createElement('link')
+style.rel='stylesheet';style.href='../skin/clippings.css'
+get('lumi-clips').shadowRoot.append(style)
+</script>
+</body>
+</html>

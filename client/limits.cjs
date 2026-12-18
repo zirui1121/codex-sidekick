@@ -73,7 +73,7 @@ async function read(signal){
        }else finish(windows(m.result))
      }
    })
-   send({id:1,method:'initialize',params:{clientInfo:{name:'lumi_usage',title:'Lumi',version:'3.3.0'}}})
+   send({id:1,method:'initialize',params:{clientInfo:{name:'lumi_usage',title:'Lumi',version:'3.4.0'}}})
  })
 }
 class Limits{

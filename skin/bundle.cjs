@@ -3,9 +3,12 @@ const fs=require('node:fs'),path=require('node:path')
 const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8')
 const {scenes,options,mergeOptions}=require('./gallery.cjs')
 const key='__lumiNativeStyle3'
-const scripts=['editor.js','environments.js','light.js','edge.js','reading.js','stream.js','sidebar.js','desk.js','panel.js','runtime.js'].map(read).join('\n;\n')
+// Hold off on instantiating the offline parser until a formula is actually opened.
+// Keep the UMD export private to this isolated renderer, including on re-install.
+const katex='let cachedTeX;function lumiTeX(){if(cachedTeX)return cachedTeX;const module={exports:{}},exports=module.exports;\n'+read('katex.min.js')+'\n;return cachedTeX=module.exports}\n'
+const scripts=katex+['editor.js','environments.js','light.js','edge.js','reading.js','stream.js','sidebar.js','extract.js','notation.js','clippings.js','desk.js','panel.js','runtime.js'].map(read).join('\n;\n')
 const gallery=scenes.map(({file,...s})=>({...s,art:'data:image/webp;base64,'+fs.readFileSync(path.join(__dirname,file)).toString('base64')}))
-const assets={css:read('shell.css')+'\n'+read('conversation.css'),panel:read('panel.css')+'\n'+read('desk.css'),gallery}
+const assets={css:read('shell.css')+'\n'+read('conversation.css'),panel:read('panel.css')+'\n'+read('desk.css'),clippings:read('clippings.css'),gallery}
 const threadId=s=>typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s)
 const percent=(n,min,max,standard)=>Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):standard
 const typeSize=n=>percent(Math.round(n/5)*5,80,160,100)

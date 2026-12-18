@@ -123,7 +123,7 @@ test('slow frames trigger temporary effects only and two stable probes recover',
  g.destroy()
 })
 test('new switches are independent in simultaneous preferences and retain legacy looks',()=>{
- for(const key of ['unified','pins','follow','paste','quota','autoEco']){
+ for(const key of ['unified','pins','follow','paste','quota','autoEco','questions','transfer','formulas']){
    const saved=b.options({height:141,scene:'ocean',eco:true,brightness:91})
    const out=b.mergeOptions(saved,{}, {[key]:false})
    assert(!out[key]);assert(out.eco);assert.equal(out.height,141);assert.equal(out.scene,'ocean');assert.equal(out.brightness,91)

@@ -10,7 +10,7 @@ function installSkin(assets,prefs){
  const activePage='[data-app-shell-active-page="true"]'
  const findRoot='[data-codex-composer-root]:is([data-composer-placement=thread],[data-composer-placement=home])'
  let binding=null,layoutNode=null,placement='',surface=null,light=null,edge=null,rail=null,hub=null,id='',lastData=null
- let stream=null,side=null,auto=false
+ let stream=null,side=null,clips=null,auto=false
  let enabled=false,done=false,raf=0,prefRev=0,mountTimer=0,routeRev=0,lastMatch=null
  const reading=makeReading(()=>hub?.readSync())
  const chosen=key=>assets.gallery.find(s=>s.id===key)||assets.gallery[0]
@@ -50,6 +50,8 @@ function installSkin(assets,prefs){
    news(value){hub?.desk.news(value)},
    bottom(){stream?.bottom()},jump(b){stream?.jump(b)},
    openTask(id){return side?.open(id)},
+   resetClippings(){clips?.clear()},
+   routeChanged(){clips?.schedule()},
    updated(what){
      if(what==='pins')stream?.paint()
      hub?.desk.sync(what)
@@ -70,7 +72,7 @@ function installSkin(assets,prefs){
        tune()
      }else if('interactive' in next||'dimLong' in next||'respond' in next)tune()
      else if('spectrum' in next)edge?.sync()
-     else if(['follow','autoEco','quota','paste','pins','unified'].some(k=>k in next))apply()
+     else if(['follow','autoEco','quota','paste','pins','unified','questions','transfer','formulas'].some(k=>k in next))apply()
    }
  }
  ui.desk=makeDeskState(ui)
@@ -95,6 +97,7 @@ function installSkin(assets,prefs){
    const key=identity()
    if(key===id)return
    id=key;routeRev++;reading.select(id);ui.desk.select(id);stream?.select();side?.schedule()
+   clips?.schedule()
    if(lastData){lastData={...lastData,thread:null};hub?.push(lastData)}
  }
  function detach(){
@@ -113,6 +116,7 @@ function installSkin(assets,prefs){
    doc.toggleAttribute('data-lumi-eco',eco)
    binding?.sync();hub?.sync();edge?.sync();considerReading()
    side?.sync()
+   clips?.sync()
    rail=shell.querySelector('.sidebar-foreground')
    light?.update(!eco&&doc.dataset.theme==='dark',[
      [rail,'rail',14],
@@ -206,14 +210,15 @@ function installSkin(assets,prefs){
    light=glassLayer(shell,chosen);tune()
    edge=makeEdge(shell,ui)
    side=makeSidebar(shell,ui)
-   changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active']})
+   clips=makeClippings(shell,ui,side,assets.clippings)
+   changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active','data-sidebar-active-conversation']})
    look.observe(doc,{attributes:true,attributeFilter:['data-reduced-motion','data-theme']})
    probe();if(!binding)apply()
  }
  function reset(){
    enabled=false;clearTimeout(mountTimer);mountTimer=0;cancelAnimationFrame(raf);raf=0
    changes.disconnect();look.disconnect()
-   side?.destroy();side=null;detach();ui.desk.reset();reading.unmount();edge?.destroy();edge=null;light?.destroy();light=null;rail=null
+   clips?.destroy();clips=null;side?.destroy();side=null;detach();ui.desk.reset();reading.unmount();edge?.destroy();edge=null;light?.destroy();light=null;rail=null
    doc.removeAttribute('data-lumi');doc.removeAttribute('data-lumi-eco')
    doc.removeAttribute('data-lumi-scene');doc.removeAttribute('data-lumi-respond')
    document.adoptedStyleSheets=document.adoptedStyleSheets.filter(t=>t!==sheet)

@@ -75,8 +75,23 @@
 :host(lumi-meter) .desk-notice {grid-row:1;grid-column:1;justify-self:end}
 :host(lumi-meter) .desk-down {grid-row:1;grid-column:2;justify-self:start}
 :host(lumi-meter) .desk-notice,:host(lumi-meter) .desk-down {background:#0b1425fc}
-.effects.feature-set {border-top:1px solid #ffffff12;padding-top:7px;margin:8px 0 0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.effects.feature-set {border-top:1px solid #ffffff12;padding-top:7px;margin:8px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .effects.feature-set button {justify-content:center}
+/* Leave room for the composer under the inline home card on short windows.
+   Floating panels already adapt to the space above their button. */
+@media(max-height:735px) {
+ .wrap>.card[data-settings] {padding-block:10px}
+ .wrap>.card[data-settings] .slot {padding-top:6px}
+ .wrap>.card[data-settings] .scene .view {height:42px}
+ .wrap>.card[data-settings] .scene-meta {margin:5px 0;padding-top:4px}
+ .wrap>.card[data-settings] .tuning,.wrap>.card[data-settings] .visual {row-gap:3px}
+ .wrap>.card[data-settings] .tune {grid-template-columns:minmax(84px,103px) minmax(0,1fr);align-items:center;gap:7px}
+ .wrap>.card[data-settings] .tune .caption,.wrap>.card[data-settings] .tune output {font-size:11.5px}
+ .wrap>.card[data-settings] .switches .opt {min-height:28px;padding-block:3px}
+ .wrap>.card[data-settings] .effects {padding-top:3px}
+ .wrap>.card[data-settings] .feature-set {margin-top:5px;gap:1px}
+ .wrap>.card[data-settings] .effect {min-height:24px}
+}
 :host([data-eco]) .desk-pop[popover] {backdrop-filter:none;background:#0d1420}
 @container(max-width:814px){
  .meter .part em {display:none}
