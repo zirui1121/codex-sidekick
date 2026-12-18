@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 
 internal static class Setup {
     const string Name = "Codex 流光";
@@ -211,10 +211,13 @@ internal static class Setup {
         }
         var mp=Path.Combine(target,@"marketplace\.agents\plugins\marketplace.json");
         var mcp=Path.Combine(target,@"marketplace\plugins\codex-lumi\.mcp.json");
+        foreach(var name in Backgrounds)
+            if(!File.Exists(Path.Combine(target,"skin",name)))throw new IOException("缺少背景文件。");
         if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp) ||
            !File.Exists(Path.Combine(target,@"client\desktop.cjs")) || !File.Exists(Path.Combine(target,@"skin\bundle.cjs")) ||
            !File.Exists(Path.Combine(target,@"skin\editor.js")) || !File.Exists(Path.Combine(target,"watch.py")) ||
-           !File.Exists(Path.Combine(target,@"skin\edge.js")) || !File.Exists(Path.Combine(target,@"skin\reading.js")))
+           !File.Exists(Path.Combine(target,@"skin\edge.js")) || !File.Exists(Path.Combine(target,@"skin\reading.js")) ||
+           !File.Exists(Path.Combine(target,@"skin\environments.js")) || !File.Exists(Path.Combine(target,@"skin\gallery.cjs")))
             throw new IOException("安装包缺少必要文件。");
         var config=File.ReadAllText(mcp,Utf8);
         if(!config.Contains("__PYTHON__") || !config.Contains("__APP__")) throw new IOException("安装包中的 MCP 配置缺少路径占位符。");
@@ -287,6 +290,7 @@ internal static class Setup {
         if(!File.Exists(a)||!File.Exists(b)||new FileInfo(a).Length!=new FileInfo(b).Length)return false;
         return File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b));
     }
+    static readonly string[] Backgrounds = {"abyss.webp","ocean.webp","crystal.webp","tide.webp","aurora.webp"};
     static void UpdateView(string stage,string backup){
         if(!Owned() || !Same(Path.GetDirectoryName(stage),Root) || !Same(Path.GetDirectoryName(backup),Root)
            || !Path.GetFileName(stage).StartsWith("stage-") || !Path.GetFileName(backup).StartsWith("old-")
@@ -303,7 +307,8 @@ internal static class Setup {
             if(rel=="Lumi.exe"||SameBytes(file,to))continue;
             var dir=Path.GetDirectoryName(rel);
             var ext=Path.GetExtension(rel);
-            if((dir!="skin"&&dir!="client")||(ext!=".css"&&ext!=".cjs"&&ext!=".js"))
+            bool background=dir=="skin"&&Backgrounds.Contains(Path.GetFileName(rel));
+            if(!background&&((dir!="skin"&&dir!="client")||(ext!=".css"&&ext!=".cjs"&&ext!=".js")))
                 throw new IOException("本次更新还需要替换运行组件。请保存工作，完全退出 Codex 后重试。");
             if(!Directory.Exists(Path.GetDirectoryName(to)))throw new IOException("缺少外观目录，请先退出 Codex 再重新安装。");
             scripts.Add(rel);
@@ -351,7 +356,7 @@ internal static class Setup {
             Step("正在准备原生外观组件");
             Extract(stage,python,node);
             if(own&&plugin&&market==Market&&File.Exists(Exe)&&File.Exists(Link)&&Running(Exe)){
-                Step("正在更新流光 3.1 外观，保留已打开的对话");
+                Step("正在更新流光 3.2 外观，保留已打开的对话");
                 UpdateView(stage,backup);
                 return;
             }
@@ -452,7 +457,7 @@ internal static class Setup {
             ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(478,242),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
-            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光 3.1" : "安装流光 3.1", AutoSize=true, Left=24,Top=19,
+            var title=new Label { Text=Uninstall ? "卸载流光" : exists ? "管理流光 3.2" : "安装流光 3.2", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
             var info=new Label { Left=27,Top=72,Width=425,Height=108, ForeColor=Color.FromArgb(198,221,249),
                 Text=Uninstall ? "移除流光样式、本地插件、快捷方式和用量缓存。仍由流光管理的深色配色会自动还原。保留原版 Codex 和对话。" :

@@ -1,7 +1,7 @@
 // A single capped WebGL2 canvas samples only the packaged navy artwork.
 // Scaled render targets and cached lens boxes keep animation independent of the transcript.
 // Snell refraction is drawn behind chrome. Text and image previews remain native.
-function glassLayer(shell,artURL){
+function glassLayer(shell,chosen){
  const fallback=document.createElement('lumi-backdrop')
  fallback.setAttribute('aria-hidden','true');shell.prepend(fallback)
  const canvas=document.createElement('canvas')
@@ -31,7 +31,9 @@ function glassLayer(shell,artURL){
  out vec4 result;
  float sat(float x){return clamp(x,0.,1.);}
  float sq(float x){return x*x;}
+ ${environmentGLSL}
  vec2 coords(vec2 uv){
+    if(theme!=0)return screenUV(uv/viewport);
     vec2 scale=max(viewport/texSize,vec2(0.));
     vec2 ratio=scale/max(scale.x,scale.y);
     vec2 v=uv/viewport;
@@ -44,6 +46,7 @@ function glassLayer(shell,artURL){
  }
  vec3 capture(vec2 coord,float lod){
     vec3 col=textureLod(scene,coord,lod).rgb;
+    if(theme!=0)return balance(col);
     float lum=dot(col,vec3(.2126,.7152,.0722));
     float deep=smoothstep(.103,.322,lum);
     float bright=smoothstep(.202,.49,lum);
@@ -59,13 +62,14 @@ function glassLayer(shell,artURL){
     vec2 p=uvPx;
     if(opt.x<0.){
         vec2 uv=coords(p);
+        if(theme!=0){result=vec4(environment(p,uv),1.);return;}
         vec3 c=capture(uv,.14);
         // Highlight existing crests. A second mip level separates the ridge from
         // the background, keeping light on the artwork instead of on the text.
         float ridge=max(0.,textureLod(scene,uv,.4).g-textureLod(scene,uv,5.15).g);
         float glint=.5+.5*cos(uv.x*8.5+uv.y*4.2-ocean.x*.62);
         c+=vec3(.44,.81,1.)*ridge*(.28+1.06*glint)*ocean.y*light.x;
-        result=vec4(c,1.);return;
+        result=vec4(rippleLight(p,c),1.);return;
     }
     vec2 halfSize=.5*rect.zw;
     vec2 local=p-rect.xy-halfSize;
@@ -133,7 +137,60 @@ function glassLayer(shell,artURL){
  const clean=new AbortController()
  const opts={signal:clean.signal}
  let ended=false,failed=false,enabled=false
- const art=new Image()
+ let art=null,pending=null,wanted='',current=null,transition=null
+ let interactive=true,lowLight=false,chat=false,wave=null
+ function upload(){
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,art)
+   gl.generateMipmap(gl.TEXTURE_2D)
+   gl.uniform2f(a.texSize,art.width,art.height)
+   gl.uniform1i(a.theme,current.kind)
+ }
+ function endFade(){
+   if(!transition)return
+   const {fader,animation}=transition
+   transition=null;animation.onfinish=null;animation.cancel();fader.remove()
+ }
+ function select(scene){
+   if(wanted===scene.id)return
+   wanted=scene.id
+   if(pending){pending.onload=pending.onerror=null;pending=null}
+   if(current===scene)return
+   const next=new Image()
+   pending=next;next.decoding='async'
+   const paint=()=>{
+     if(ended||pending!==next||scene.id!==wanted)return
+     pending=null;next.onload=next.onerror=null
+     endFade()
+     if(current&&canFlow()&&!shell.closest('[data-lumi-eco]')){
+       // Fade only our own previous bundled artwork. This layer never contains
+       // rendered app content and is removed on rapid changes, blur or pause.
+       const fader=fallback.cloneNode(false)
+       fader.removeAttribute('data-move');fader.removeAttribute('hidden');fader.setAttribute('data-fade','')
+       canvas.after(fader)
+       const animation=fader.animate([{opacity:.85},{opacity:0}],{duration:320,easing:'cubic-bezier(.23,.72,.25,1)'})
+       transition={fader,animation};animation.onfinish=()=>{if(transition?.fader===fader)endFade()}
+     }
+     current=scene;art=next;wave=null
+     fallback.dataset.scene=scene.id
+     fallback.style.setProperty('--lumi-art','url("'+scene.art+'")')
+     if(ready&&!failed){
+       try{upload();changed()}catch{failed=true;canvas.hidden=true;stop()}
+     }else init()
+     fallbackState()
+   }
+   next.onload=paint
+   next.onerror=()=>{
+     if(ended||pending!==next)return
+     pending=null
+     if(!current&&scene.kind!==0)select(chosen('classic'))
+   }
+   next.src=scene.art
+ }
+ function reading(value){
+   if(lowLight===value)return
+   lowLight=value
+   fallback.toggleAttribute('data-reading',value);kick()
+ }
  const measured=new Set(),resizer=new ResizeObserver(changed)
  function canFlow(){return enabled&&focused&&!document.hidden&&flow>0}
  function fallbackState(){
@@ -151,22 +208,27 @@ function glassLayer(shell,artURL){
    if(urgent&&delay){clearTimeout(delay);delay=0}
    if(!frame&&!delay)frame=requestAnimationFrame(render)
  }
- function limit(){return idle?98:(now()<activeUntil?38:52)}
+ function limit(){return idle?98:(now()<activeUntil?38:lowLight?75:52)}
  function schedule(){
    if(!canFlow()||!ready||failed||ended||delay||frame)return
    delay=setTimeout(()=>{delay=0;kick(false)},Math.max(2,limit()-(now()-last)-5))
  }
  function pointer(x,y){
-   if(!enabled||!flow||!focused||document.hidden)return
+   if(!enabled||!interactive||!flow||!focused||document.hidden)return
    point=Number.isFinite(x)&&Number.isFinite(y)?[x,y]:null
-   activeUntil=now()+500
+   const stamp=now()
+   if(point&&(!wave||(stamp-wave.time>425&&Math.hypot(x-wave.x,y-wave.y)>48))){
+     wave={x,y,time:stamp}
+   }
+   activeUntil=stamp+500
    if(!delay&&!frame)kick()
  }
  function activity(){idle=true;hot=now()+550}
  function visibility(){
    focused=document.hasFocus()
+   shell.toggleAttribute('data-lumi-front',focused&&!document.hidden)
    if(!focused||document.hidden){
-     point=null;stop()
+     point=null;wave=null;stop();endFade()
    }else{dirty=true;kick()}
    fallbackState()
  }
@@ -176,7 +238,7 @@ function glassLayer(shell,artURL){
     return shader
  }
  function init(){
-   if(ended||!enabled||failed||!art.naturalWidth||ready)return
+   if(ended||!enabled||failed||!art?.naturalWidth||ready)return
    try{
      gl=canvas.getContext('webgl2',{alpha:false,depth:false,stencil:false,antialias:false,preserveDrawingBuffer:false,powerPreference:'low-power',failIfMajorPerformanceCaveat:true})
      if(!gl)throw Error('unavailable')
@@ -186,15 +248,13 @@ function glassLayer(shell,artURL){
      }
      gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error('link')
      gl.useProgram(prog)
-     for(const k of ['viewport','shift','pointer','texSize','rect','opt','tint','light','scene','ocean'])a[k]=gl.getUniformLocation(prog,k)
+     for(const k of ['viewport','shift','pointer','texSize','rect','opt','tint','light','scene','ocean','theme','wake','reading'])a[k]=gl.getUniformLocation(prog,k)
      texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture)
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT)
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT)
-     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,art)
-     gl.generateMipmap(gl.TEXTURE_2D);gl.uniform1i(a.scene,0)
-     gl.uniform2f(a.texSize,art.width,art.height)
+     gl.uniform1i(a.scene,0);upload()
      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
      ready=true;changed()
    }catch{failed=true;canvas.hidden=true;fallbackState()}
@@ -204,7 +264,7 @@ function glassLayer(shell,artURL){
     gl.uniform4f(a.rect,x,y,w,h)
     gl.uniform4f(a.opt,rad,mat[0],mat[1],mat[2])
     gl.uniform4f(a.tint,mat[3],mat[4],mat[5],mat[6])
-    gl.uniform4f(a.light,brightness,1,1.08,mat[7]*gain)
+    gl.uniform4f(a.light,brightness*(lowLight?.76:1),1,1.08,mat[7]*gain)
     gl.drawArrays(gl.TRIANGLES,0,3)
  }
  function measure(){
@@ -224,7 +284,9 @@ function glassLayer(shell,artURL){
      if(r.width<20||r.height<12||r.left>base.right||r.bottom<base.top)continue
      tiles.push([r.left-base.left,r.top-base.top,r.width,r.height,rad,key])
    }
-   return {w,h,base,tiles}
+   const composer=tiles.find(t=>t[5]==='compose')
+   const center=composer?composer[0]+composer[2]/2:w*.6
+   return {w,h,base,tiles,center,half:composer?composer[2]*.51:w*.34}
  }
  function render(time){
    frame=0
@@ -238,7 +300,7 @@ function glassLayer(shell,artURL){
      if(!dim)return
      const {w,h,base,tiles}=dim
      if(canFlow()){
-       phase+=elapsed*.001*flow
+       phase+=elapsed*.001*flow*(lowLight?.56:1)
        const a=1-Math.exp(-elapsed/190)
        aimX=point?Math.min(1,Math.max(0,(point[0]-base.left)/w)):.64
        aimY=point?Math.min(1,Math.max(0,(point[1]-base.top)/h)):.34
@@ -247,6 +309,10 @@ function glassLayer(shell,artURL){
      gl.uniform2f(a.shift,(px-.64)*.013,(py-.34)*.013)
      gl.uniform2f(a.pointer,px*w,py*h)
      gl.uniform3f(a.ocean,phase,gain,1)
+     gl.uniform4f(a.reading,dim.center,dim.half,chat?1:0,lowLight?1:0)
+     const age=wave?(time-wave.time)*.001:5
+     if(wave&&age>=0&&age<1.65&&interactive&&canFlow())gl.uniform4f(a.wake,wave.x-base.left,wave.y-base.top,age,lowLight?.36:.78)
+     else gl.uniform4f(a.wake,0,0,2,0)
      tile(0,0,w,h,-1,'panel')
      for(const tileArgs of tiles)tile(...tileArgs)
      frames++
@@ -256,7 +322,12 @@ function glassLayer(shell,artURL){
  }
  function tune(prefs){
    brightness=prefs.brightness/100;gain=prefs.highlights/100;flow=prefs.flow/100
-   if(flow===0)stop()
+   interactive=prefs.interactive
+   if(flow===0||!interactive){
+     wave=point=null;px=aimX=.64;py=aimY=.34
+     if(flow===0){stop();endFade()}
+   }
+   select(chosen(prefs.scene))
    fallback.style.setProperty('--lumi-bright',String(brightness))
    fallback.style.setProperty('--lumi-contrast',String(1.025+gain*.075))
    fallback.style.setProperty('--lumi-high',String(gain))
@@ -264,11 +335,12 @@ function glassLayer(shell,artURL){
    fallbackState()
    kick()
  }
- function update(active,targets){
+ function update(active,targets,inThread){
+   chat=!!inThread
    enabled=active
    fallbackState()
    if(!active){
-     stop();dim=null;canvas.hidden=true;resizer.disconnect();measured.clear();entries=[]
+     stop();endFade();wave=point=null;dim=null;canvas.hidden=true;resizer.disconnect();measured.clear();entries=[]
      if(gl&&canvas.width>1){canvas.width=1;canvas.height=1}
      return
    }
@@ -280,7 +352,9 @@ function glassLayer(shell,artURL){
  }
  function release(){
    ended=true;clean.abort();stop();resizer.disconnect()
-   art.onload=null;canvas.remove();fallback.remove()
+   if(pending)pending.onload=pending.onerror=null
+   pending=art=null;endFade();canvas.remove();fallback.remove()
+   shell.removeAttribute('data-lumi-front')
    try{if(gl){gl.deleteTexture(texture);gl.deleteProgram(prog);gl.getExtension('WEBGL_lose_context')?.loseContext()}}catch{}
  }
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;canvas.hidden=true;stop();fallbackState()},opts)
@@ -295,6 +369,6 @@ function glassLayer(shell,artURL){
  shell.addEventListener('transitionend',ev=>{
    if(/^(width|left|margin-left|padding-left|grid-template-columns)$/.test(ev.propertyName))changed()
  },opts)
- art.onload=init;art.src=artURL
- return {update,tune,pointer,changed,destroy:release,get ready(){return ready&&enabled&&!failed&&!canvas.hidden},get frames(){return frames}}
+ shell.toggleAttribute('data-lumi-front',focused&&!document.hidden)
+ return {update,tune,pointer,changed,reading,destroy:release,get current(){return current?.id},get ready(){return ready&&enabled&&!failed&&!canvas.hidden},get frames(){return frames}}
 }

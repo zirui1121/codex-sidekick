@@ -197,3 +197,39 @@ html[data-lumi]:not([data-theme=dark]) :is(lumi-backdrop,canvas[data-lumi-canvas
 @media(forced-colors:active){
  html[data-lumi] :is(lumi-backdrop,canvas[data-lumi-canvas],lumi-edge) {display:none!important}
 }
+
+/* Keep the scene behind all native controls, including the top-level composer. */
+html[data-lumi][data-theme=dark] lumi-backdrop[data-scene]:not([data-scene=classic])::before {
+  background:linear-gradient(#02091ba1 10px,transparent 55px),var(--lumi-art) center / 100% 100% no-repeat;
+  filter:brightness(var(--lumi-bright,1)) contrast(calc(.96 + .055 * var(--lumi-high,1)))
+}
+html[data-lumi][data-theme=dark] lumi-backdrop[data-reading] {opacity:.74}
+html[data-lumi][data-theme=dark] lumi-backdrop[data-fade] {pointer-events:none!important}
+html[data-lumi][data-theme=dark]:not([data-lumi-scene=classic]) [data-app-shell-main-surface]:has([data-composer-placement=thread]) {
+  background:radial-gradient(ellipse 53% 62% at 49% 44%,rgb(1 6 17 / .32),transparent 98%),
+    linear-gradient(165deg,rgba(1,7,21,.26),rgba(1,6,17,.34))!important
+}
+html[data-lumi][data-theme=dark]:not([data-lumi-scene=classic]) {
+  --lumi-halo:105 175 255;
+}
+html[data-lumi][data-theme=dark][data-lumi-scene=ocean] {--lumi-halo:79 216 247}
+html[data-lumi][data-theme=dark][data-lumi-scene=tide] {--lumi-halo:97 195 255}
+html[data-lumi][data-theme=dark][data-lumi-scene=aurora] {--lumi-halo:105 232 208}
+@keyframes lumi-answer {
+  0%,100% {opacity:.30}
+  50% {opacity:.92}
+}
+/* The native Stop control is the only signal. Never infer work from drafts,
+   local logs, timers, or activity elsewhere. Only opacity is animated. */
+html[data-lumi][data-theme=dark][data-lumi-respond]:not([data-lumi-eco]) [data-lumi-front]
+ [data-composer-placement=thread]:has(button:is([aria-label="停止"],[aria-label="停止生成"],[aria-label="停止生成回复"],[aria-label="Stop"],[aria-label="Stop generating"]):not(:disabled):not([aria-disabled=true]))
+ [data-composer-surface-variant]::after {
+   content:"";position:absolute;inset:0;pointer-events:none;user-select:none;border-radius:inherit;
+   box-shadow:inset 0 0 0 1px rgb(var(--lumi-halo,101 175 255) / .52),
+      inset 0 4px 18px -8px rgb(var(--lumi-halo,101 175 255) / .17),
+      0 0 21px -4px rgb(var(--lumi-halo,101 175 255) / .39);
+   animation:lumi-answer 3.75s ease-in-out infinite
+}
+@media (prefers-reduced-motion:reduce),(forced-colors:active) {
+  html[data-lumi] [data-composer-surface-variant]::after {animation:none!important}
+}

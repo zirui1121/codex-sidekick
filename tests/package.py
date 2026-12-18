@@ -116,9 +116,11 @@ class Session {
     oldFiles=['skin/runtime.js','skin/shell.css','skin/light.js','client/paint.cjs','client/desktop.cjs']
     for name in oldFiles:
         (target/name).write_text('/* v3.0 '+name+' */',encoding='ascii')
-    (target/'skin/reading.js').rename(test/'withheld-reading.js')
+    additions=['skin/'+item for item in ('reading.js','environments.js','gallery.cjs','aurora.webp','crystal.webp','ocean.webp','tide.webp')]
+    for name in additions:
+        (target/name).rename(test/('withheld-'+P(name).name))
     def snapshot():
-        return {str(n.relative_to(target)):n.read_bytes() for n in target.rglob('*') if n.is_file() and n.suffix in ('.js','.cjs','.css','.py','.exe')}
+        return {str(n.relative_to(target)):n.read_bytes() for n in target.rglob('*') if n.is_file() and n.suffix in ('.js','.cjs','.css','.py','.exe','.webp')}
     original=snapshot()
     prefs=data/'native/native-options.json'
     prefs.write_text('{"period":"30","height":175,"eco":false}',encoding='ascii')
@@ -142,9 +144,9 @@ class Session {
         assert fake.poll() is None
         assert configBefore==config.read_bytes() and json.loads(prefs.read_bytes())['height']==175
         assert 'Updated view only for next launch' in (profile/'CodexLumi-setup.log').read_text('utf-8')
-        for name in oldFiles+['skin/reading.js']:
+        for name in oldFiles+additions:
             assert (target/name).read_bytes()==(repo/name).read_bytes()
-        print('PASS running 3.x process preserved and settings unchanged',flush=True)
+        print('PASS running 3.x process preserved, backgrounds installed and settings unchanged',flush=True)
     finally:
         (target/'release').touch()
         (target/'finished').touch()

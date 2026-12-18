@@ -58,6 +58,8 @@ function makeEdge(shell,api){
    hit=null;path=[];recent=null;armed=false;engaged=false
    cancelAnimationFrame(tick);tick=0
    edge.removeAttribute('data-on')
+   // A top-layer popover must never keep the old fixed-size border in its scroll area.
+   if(edge.hasAttribute('data-popup')){edge.remove();edge.removeAttribute('data-popup')}
    watch?.disconnect()
  }
  function sync(){
@@ -129,15 +131,17 @@ function makeEdge(shell,api){
      write('--line',small?'1px':'1.45px')
    }
    const gain=api.prefs.highlights/100
+   const classic=api.prefs.scene==='classic'
    const amount=(small?.58:.78)+.12*gain
+   const tint=classic?1:.86
    const distance=dist>0?1-dist/17:1-.43*clamp(-dist/(small?54:90),0,1)
-   const intensity=locked?.70:Math.min(1,amount*distance)
+   const intensity=locked?.70:Math.min(1,amount*distance*tint)
    write('--energy',intensity.toFixed(2))
    if(!locked){
      write('--x',Math.round(dx)+'px')
      write('--y',Math.round(dy)+'px')
      write('--pos',Math.round(10+76*clamp(dx/b.width,0,1))+'%')
-     write('--bloom',Math.min(.86,gain*(small?.30:.49)).toFixed(2))
+     write('--bloom',Math.min(.86,gain*(small?.30:.49)*tint).toFixed(2))
    }
    if(!engaged){engaged=true;edge.setAttribute('data-on','')}
  }

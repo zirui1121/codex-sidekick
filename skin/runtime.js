@@ -12,14 +12,46 @@ function installSkin(assets,prefs){
  let binding=null,layoutNode=null,placement='',surface=null,light=null,edge=null,rail=null,hub=null,id='',lastData=null
  let enabled=false,done=false,raf=0,prefRev=0,mountTimer=0,routeRev=0,lastMatch=null
  const reading=makeReading(()=>hub?.readSync())
- const ui={prefs,reduced,apply,layout,reading,
+ const chosen=key=>assets.gallery.find(s=>s.id===key)||assets.gallery[0]
+ let transcript=null,dim=false
+ function considerReading(){
+   if(!enabled)return
+   if(!transcript?.isConnected)transcript=placement==='thread'?binding?.root.closest('.thread-scroll-container'):null
+   const room=transcript?.clientHeight||0
+   const next=!!(prefs.dimLong&&room>0&&transcript.scrollHeight>room*(dim?1.52:1.78))
+   if(dim===next)return
+   dim=next;light?.reading(dim);hub?.readingState?.()
+ }
+ function tune(){
+    if(!enabled)return
+    doc.dataset.lumiScene=prefs.scene
+    doc.toggleAttribute('data-lumi-respond',prefs.respond&&prefs.flow>0)
+    light?.tune(prefs);edge?.sync()
+    considerReading()
+ }
+ function appearance(p,version){
+   if(version!==prefRev||done||hub?.editing)return false
+   Object.assign(prefs,p)
+   tune();apply()
+   return true
+ }
+ const ui={prefs,reduced,apply,layout,reading,gallery:assets.gallery,chosen,get dimmed(){return dim},
+   selectScene(id){
+     const choice=chosen(id)
+     if(id!==choice.id||id===prefs.scene)return
+     ui.save({scene:id,...(prefs.looks[id]||choice.defaults)})
+   },
    boxes(){return {hub,compose:surface,rail}},
    pointer(x,y){light?.pointer(x,y)},
    clearEdge(){edge?.clear()},
    save(next){
      Object.assign(prefs,next);prefRev++
-     if('brightness' in next||'highlights' in next||'flow' in next)light?.tune(prefs)
-     if('highlights' in next||'spectrum' in next)edge?.sync()
+     if('scene' in next||'brightness' in next||'highlights' in next||'flow' in next){
+       const {brightness,highlights,flow}=prefs
+       prefs.looks[prefs.scene]={brightness,highlights,flow}
+       tune()
+     }else if('interactive' in next||'dimLong' in next||'respond' in next)tune()
+     else if('spectrum' in next)edge?.sync()
    }
  }
  function sanitize(x){
@@ -47,6 +79,8 @@ function installSkin(assets,prefs){
  }
  function detach(){
    sizes.disconnect();reading.select('');edge?.clear()
+   transcript=null
+   if(dim){dim=false;light?.reading(false)}
    if(layoutNode){layoutNode.removeAttribute('data-lumi-layout');layoutNode.removeAttribute('data-lumi-tight')}
    layoutNode=null;surface=null;placement='';id='';lastMatch=null;routeRev++
    binding?.destroy();binding=null;hub?.destroy();hub=null
@@ -55,13 +89,13 @@ function installSkin(assets,prefs){
    if(!enabled)return
    const eco=prefs.eco||reduced()
    doc.toggleAttribute('data-lumi-eco',eco)
-   binding?.sync();hub?.sync();edge?.sync()
+   binding?.sync();hub?.sync();edge?.sync();considerReading()
    rail=shell.querySelector('.sidebar-foreground')
    light?.update(!eco&&doc.dataset.theme==='dark',[
      [rail,'rail',14],
      [hub?.big&&hub.host,'panel',25],
      [surface,'compose',21]
-   ])
+   ],placement==='thread')
    layout()
  }
  function measure(){
@@ -77,7 +111,7 @@ function installSkin(assets,prefs){
      hub.fit(rect.width,tight)
      if(old!==hub.big){apply();return}
    }else hub.fit(rect.width,false)
-   light?.changed()
+   considerReading();light?.changed()
  }
  function layout(){if(!raf&&!done&&enabled)raf=requestAnimationFrame(measure)}
  const sizes=new ResizeObserver(layout)
@@ -143,10 +177,9 @@ function installSkin(assets,prefs){
    if(enabled||done||!shell.isConnected)return
    enabled=true
    doc.dataset.lumi='3'
-   shell.style.setProperty('--lumi-art','url("'+assets.art+'")')
    document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet]
    reading.mount()
-   light=glassLayer(shell,assets.art);light.tune(prefs)
+   light=glassLayer(shell,chosen);tune()
    edge=makeEdge(shell,ui)
    changes.observe(shell,{childList:true,subtree:true,attributes:true,attributeFilter:['data-app-shell-active-page','data-composer-placement','data-app-action-sidebar-thread-active']})
    look.observe(doc,{attributes:true,attributeFilter:['data-reduced-motion','data-theme']})
@@ -157,7 +190,7 @@ function installSkin(assets,prefs){
    changes.disconnect();look.disconnect()
    detach();reading.unmount();edge?.destroy();edge=null;light?.destroy();light=null;rail=null
    doc.removeAttribute('data-lumi');doc.removeAttribute('data-lumi-eco')
-   shell.style.removeProperty('--lumi-art')
+   doc.removeAttribute('data-lumi-scene');doc.removeAttribute('data-lumi-respond')
    document.adoptedStyleSheets=document.adoptedStyleSheets.filter(t=>t!==sheet)
  }
  function state(){
@@ -165,11 +198,12 @@ function installSkin(assets,prefs){
    if(enabled){
      if(binding&&binding.editor.isConnected&&hub?.host.isConnected&&binding.editor.offsetWidth&&binding.root.closest('[data-app-shell-active-page=false]')==null){
        identify()
+       if(!document.hidden)considerReading()
      }else if(!document.hidden)soon()
    }
    return {id,place:placement,revision:routeRev,options:prefRev,prefs:{...prefs},active:enabled,
      textSize:reading.size,fontChanges:reading.changes,editing:!!hub?.editing,
-     visible:!document.hidden,front:document.hasFocus(),optics:!!light?.ready}
+     visible:!document.hidden,front:document.hasFocus(),optics:!!light?.ready,scene:light?.current||null,dimmed:dim}
  }
  function deliver(data,revision){
    if(!enabled||done||revision!==routeRev)return false
@@ -194,5 +228,5 @@ function installSkin(assets,prefs){
  for(const q of media)q.addEventListener('change',apply,{signal})
  window.addEventListener('pagehide',dispose,{signal,once:true})
  try{engage()}catch(err){dispose();throw err}
- return Object.freeze({state,deliver,reading:reading.receive,action,dispose})
+ return Object.freeze({state,deliver,appearance,reading:reading.receive,action,dispose})
 }

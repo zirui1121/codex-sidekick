@@ -85,7 +85,7 @@ class WindowSkin{
  constructor(link,target,parent){
    this.link=link;this.target=target;this.parent=parent
    this.session=null;this.context=0;this.live=false;this.lastPacket='';this.version=0
-   this.front=false;this.visible=true;this.status=null;this.failures=0;this.nextVisit=0
+   this.previous=null;this.front=false;this.visible=true;this.status=null;this.failures=0;this.nextVisit=0
  }
  ask(method,params){return this.link.ask(method,params,this.session)}
  async evaluate(expression){
@@ -115,14 +115,23 @@ class WindowSkin{
      if(!status){
        this.live=false
        if(this.parent.paused||!await this.evaluate(skin.check))return
-       status=await this.evaluate(skin.init(this.parent.prefs))
+       this.previous=this.parent.prefs
+       status=await this.evaluate(skin.init(this.previous))
        if(!status)return
        this.live=true;this.version=0;this.lastPacket=''
      }
      this.status=status;this.failures=0;this.front=!!status.front;this.visible=!!status.visible
      if(status.options!==this.version){
-       this.version=status.options
-       this.parent.setOptions(status.prefs)
+       const next=skin.options(status.prefs)
+       if(this.parent.setOptions(this.previous,next)){
+          this.previous=next;this.version=status.options
+       }
+     }
+     // Never replace a newer local drag with an arriving remote snapshot.
+     if(this.version===status.options&&this.previous!==this.parent.prefs){
+       const desired=this.parent.prefs
+       if(JSON.stringify(desired)===JSON.stringify(this.previous)||
+          (status.visible&&!status.editing&&await this.evaluate(skin.appearance(desired,status.options))))this.previous=desired
      }
      const sizes=this.parent.reading
      const ack=sizes.commit(status.fontChanges)
@@ -172,9 +181,12 @@ class NativeSkin{
    this.raw=null;this.overview=null;this.stamp='';this.last=''
    this.child.once('exit',()=>this.stop())
  }
- setOptions(prefs){
-   this.prefs=skin.options(prefs)
-   try{writeJSON(this.settings,this.prefs)}catch{}
+ setOptions(before,current){
+   const next=skin.mergeOptions(this.prefs,before,current)
+   if(JSON.stringify(this.prefs)===JSON.stringify(next))return true
+   try{writeJSON(this.settings,next)}catch{return false}
+   this.prefs=next
+   return true
  }
  refresh(){
    try{

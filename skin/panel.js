@@ -9,6 +9,7 @@ function makePanel(placement,base,api,panelCss){
  const popup=node('div','popup'),meter=node('div','meter'),mini=node('button','mini')
  const alert=node('div','warn')
  const icons={
+   tick:'M5.3 12.3l4.4 4.4L18.9 7',
    token:'M12 3 21 8 12 13 3 8 12 3ZM3 12l9 5 9-5M3 16l9 5 9-5',
    cache:'M20.4 9a8.6 8.6 0 0 0-15.3-2L3 10m0-5v5h5M3.6 15a8.6 8.6 0 0 0 15.3 2l2.1-3m0 5v-5h-5',
    ctx:'M12 2a10 10 0 1 0 10 10H12V2Zm4 0v6h6a10 10 0 0 0-6-6Z',
@@ -203,14 +204,87 @@ function makePanel(placement,base,api,panelCss){
    })
    return e
  }
+ function scenePicker(){
+   const bar=node('div','scene-list')
+   bar.setAttribute('role','radiogroup');bar.setAttribute('aria-label','背景主题')
+   const items=[]
+   for(const item of api.gallery){
+     const b=button(item.title,null,()=>choose(item.id),'scene')
+     b.dataset.scene=item.id;b.title=item.title+' · '+item.hint
+     b.setAttribute('role','radio')
+     const picture=node('span','view')
+     const img=node('img');img.alt='';img.decoding='async';img.draggable=false;img.src=item.art
+     const check=node('span','check');check.append(icon('tick'))
+     picture.append(img,check)
+     b.append(picture,node('span','long-title',item.title),node('span','short-title',item.short))
+     bar.append(b);items.push(b)
+   }
+   function choose(id){
+     api.selectScene(id);syncControls();api.layout()
+   }
+   bar.addEventListener('keydown',e=>{
+     if(e.metaKey||e.ctrlKey||e.altKey)return
+     const index=items.indexOf(e.target)
+     if(index<0)return
+     const next={ArrowLeft:index-1,ArrowUp:index-1,ArrowRight:index+1,ArrowDown:index+1,Home:0,End:items.length-1}[e.key]
+     if(!Number.isInteger(next))return
+     e.preventDefault();e.stopPropagation()
+     const selected=items[(next+items.length)%items.length]
+     choose(selected.dataset.scene);selected.focus({preventScroll:true})
+   })
+   bar.sync=()=>{
+     for(const el of items){
+       const checked=el.dataset.scene===api.prefs.scene
+       el.setAttribute('aria-checked',String(checked));el.tabIndex=checked?0:-1
+     }
+   }
+   return bar
+ }
+ function syncControls(){
+   const choice=api.chosen(api.prefs.scene)
+   for(const row of slot.querySelectorAll('.scene-list,.tune'))row.sync()
+   for(const b of slot.querySelectorAll('[role=switch],[role=checkbox]'))b.setAttribute('aria-checked',String(api.prefs[b.dataset.control]))
+   const meta=slot.querySelector('.scene-status')
+   if(meta){
+     const mode=document.documentElement.dataset.theme!=='dark'?'切到深色外观后显示':
+       api.reduced()?'系统简化显示':api.prefs.eco?'轻量模式':api.dimmed?'阅读减光中':api.prefs.flow===0?'静止':''
+     const text=choice.title+(mode?' · '+mode:'')
+     if(meta.textContent!==text)meta.textContent=text
+   }
+   restore.title='还原「'+choice.title+'」的亮度、高光和流速'
+   restore.setAttribute('aria-label',restore.title)
+ }
+ function extras(){
+   const line=node('div','effects')
+   line.setAttribute('role','group');line.setAttribute('aria-label','通用动效')
+   for(const [key,label,note] of [
+     ['interactive','指针互动','鼠标带动视差和微小水波'],
+     ['dimLong','阅读减光','长对话中自动降低背景亮度与流速'],
+     ['respond','生成微光','原生停止按钮出现时，输入框边缘柔和发光']
+   ]){
+      const b=button(label,null,()=>{
+        api.save({[key]:!api.prefs[key]});syncControls()
+      },'effect')
+      b.setAttribute('role','checkbox');b.title=note;b.setAttribute('aria-description',note)
+      b.dataset.control=key
+      const tick=node('span','toggle-mark');tick.append(icon('tick'))
+      b.append(tick,node('span','',label));line.append(b)
+   }
+   return line
+ }
  function settings(){
    const grid=node('div','tuning'),visual=node('div','visual'),switches=node('div','switches')
    const pref=api.prefs
+   const meta=node('div','scene-meta')
+   const status=node('span','scene-status')
+   status.setAttribute('role','status');status.setAttribute('aria-live','polite')
+   meta.append(status,node('span','memory','亮度、高光和流速随背景保存'))
+   slot.append(scenePicker(),meta)
    for(const [key,label,min,max] of [['brightness','背景亮度',45,145],['highlights','高光强度',0,200],['flow','流动速度',0,200]]){
      const row=node('div','tune '+key),caption=node('div','caption'),num=node('output')
      caption.append(node('span','',label),num)
      const slider=range(label,key,min,max,5,n=>{
-       api.save({[key]:n});update()
+       api.save({[key]:n});if(key==='flow')syncControls();else update()
      })
      function update(){
        slider.sync(pref[key])
@@ -219,7 +293,7 @@ function makePanel(placement,base,api,panelCss){
        num.textContent=paused?'已暂停':(key==='flow'&&pref[key]===0?'关闭':pref[key]+'%')
        row.title=paused?(pref.eco?'关闭轻量模式可恢复流动':'系统已开启减少动态效果或透明度'):'拖动调整'+label+'，双击滑轨还原'
      }
-     slider.addEventListener('dblclick',()=>{api.save({[key]:defaults[key]});update()})
+     slider.addEventListener('dblclick',()=>{api.save({[key]:api.chosen(pref.scene).defaults[key]});syncControls()})
      row.sync=update
      row.append(caption,slider);visual.append(row)
      update()
@@ -239,17 +313,18 @@ function makePanel(placement,base,api,panelCss){
        if(key!=='spectrum')api.apply()
        if(key!=='height')b.setAttribute('aria-checked',String(v))
        else b.textContent='已恢复'
-       if(key==='eco')visual.querySelector('.flow').sync()
+       syncControls()
      },'')
      b.dataset.control=key;b.title=desc
      if(key==='height'){b.textContent='恢复自动';b.setAttribute('aria-label','恢复输入框自动高度')}
      else{b.setAttribute('role','switch');b.setAttribute('aria-checked',String(pref[key]))}
      row.append(title,b);switches.append(row)
    }
+   visual.append(extras())
    grid.append(visual,switches)
    slot.append(grid)
+   syncControls()
  }
- const defaults={brightness:90,highlights:130,flow:100,spectrum:true}
  function editTheme(){
    active=active==='options'?'overview':'options'
    api.clearEdge();paint(true)
@@ -257,14 +332,15 @@ function makePanel(placement,base,api,panelCss){
  }
  const back=button('返回统计','back',editTheme,'back')
  back.append(node('span','','外观与输入'))
- const restore=button('还原背景亮度、高光、流动和描边','reset',()=>{
-   api.save(defaults)
-   paint();restore.focus({preventScroll:true})
+ const restore=button('还原当前背景','reset',()=>{
+   api.save(api.chosen(api.prefs.scene).defaults)
+   syncControls();restore.focus({preventScroll:true})
  },'restore')
- restore.append(node('span','','还原外观'))
+ restore.append(node('span','','还原本款'))
  const tabs=seg([['overview','概览'],['model','模型'],['days','活跃']],'统计内容',id=>{active=id;paint(true)},'tabs')
  const terms=seg([['7','7 天'],['30','30 天'],['all','全部']],'统计范围',id=>{period=id;api.save({period});if(active==='options')active='overview';paint(true)},'period')
  const options=button('流光设置','settings',editTheme)
+ options.title='流光设置 · 背景与输入'
  const group=node('div','group')
  const close=button(home?'收起用量':'关闭用量',home?'collapse':'close',()=>{
    if(!home||popup.matches(':popover-open')){popup.hidePopover();return}
@@ -281,7 +357,7 @@ function makePanel(placement,base,api,panelCss){
  const typeButton=button('当前对话字号',null,toggleType,'type-button')
  typeButton.append(node('span','','A'),node('span','','a'))
  typeButton.setAttribute('aria-haspopup','dialog');typeButton.setAttribute('aria-expanded','false')
- const gear=button('调整外观与输入','settings',()=>{
+ const gear=button('切换背景与调整外观','settings',()=>{
    if(popup.matches(':popover-open')&&active==='options'){popup.hidePopover();return}
    active='options';api.clearEdge()
    if(popup.matches(':popover-open')){paint(true);position()}else open()
@@ -359,6 +435,7 @@ function makePanel(placement,base,api,panelCss){
  function paint(transition=false){
    const p=snapshot?.periods?.[period]
    const editing=active==='options'
+   popup.setAttribute('aria-label',editing?'背景、外观与输入':'本机用量面板')
    options.setAttribute('aria-pressed',String(editing))
    card.toggleAttribute('data-settings',editing)
    gear.setAttribute('aria-expanded',String(editing&&popup.matches(':popover-open')))
@@ -387,10 +464,15 @@ function makePanel(placement,base,api,panelCss){
      typePop.style.setProperty('--bottom',Math.max(10,Math.round(bottom))+'px')
    }
    if(!popup.matches(':popover-open'))return
-   const box=host.getBoundingClientRect(),w=popup.offsetWidth
+   const box=host.getBoundingClientRect()
+   const space=Math.floor(box.top-24)
+   popup.toggleAttribute('data-short',space<409)
+   popup.toggleAttribute('data-tiny',space<344)
+   popup.style.setProperty('--space',(space>=234?space:innerHeight-40)+'px')
+   const w=popup.offsetWidth
    const l=Math.max(12,Math.min(innerWidth-w-12,box.left+(box.width-w)/2))
    let b=Math.max(14,innerHeight-box.top+9)
-   if(b+popup.offsetHeight>innerHeight-18)b=Math.max(12,Math.round((innerHeight-popup.offsetHeight)*.5))
+   if(b+popup.offsetHeight>innerHeight-11)b=Math.max(12,Math.round((innerHeight-popup.offsetHeight)*.5))
    popup.style.setProperty('--left',l+'px');popup.style.setProperty('--bottom',b+'px')
  }
  function open(){
@@ -414,7 +496,7 @@ function makePanel(placement,base,api,panelCss){
  }
  function refresh(force=false){
    host.toggleAttribute('data-eco',api.prefs.eco||api.reduced())
-   slot.querySelector('.flow')?.sync?.()
+   if(active==='options')syncControls()
    const now=home?(condensed||api.prefs.compact?'mini':'home'):'meter'
    if(finger!==now||force){
      finger=now
@@ -445,6 +527,10 @@ function makePanel(placement,base,api,panelCss){
  toggleOnPress(typeButton,typePop,()=>true)
  popup.addEventListener('toggle',()=>{
    const showing=popup.matches(':popover-open')
+   if(!showing&&card.parentNode===popup&&active==='options'){
+     // Recreated by paint() on next open. Release the five previews while reading.
+     slot.replaceChildren()
+   }
    metric.setAttribute('aria-expanded',String(showing))
    gear.setAttribute('aria-expanded',String(showing&&active==='options'))
    api.clearEdge()
@@ -460,7 +546,7 @@ function makePanel(placement,base,api,panelCss){
    })
  },{passive:true})
  refresh()
- return {host,open,readSync,
+ return {host,open,readSync,readingState(){if(active==='options')syncControls()},
    get editing(){return typePop.matches(':popover-open')||active==='options'&&(popup.matches(':popover-open')||finger==='home')},
    get frames(){return [card,metric,shortcuts,mini,typeCard]},
    get big(){return home&&finger==='home'},

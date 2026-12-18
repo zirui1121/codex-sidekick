@@ -27,6 +27,12 @@ marketplace/plugins/codex-lumi/skills/lumi/SKILL.md
 setup/build.ps1
 setup/Setup.cs
 skin/abyss.webp
+skin/aurora.webp
+skin/crystal.webp
+skin/ocean.webp
+skin/tide.webp
+skin/environments.js
+skin/gallery.cjs
 skin/bundle.cjs
 skin/edge.js
 skin/editor.js

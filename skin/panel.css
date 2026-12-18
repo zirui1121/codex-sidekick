@@ -308,3 +308,143 @@ button.step:hover:not(:disabled){background-color:#bedcff22}
 @media (prefers-reduced-motion:reduce){.range::-webkit-slider-thumb{transition:none!important}}
 @media (forced-colors:active){.range{appearance:auto}.tools,button.step{border:1px solid ButtonText}}
 
+/* One tab stop for the whole gallery. Distinguish selection from keyboard focus. */
+.card[data-settings] .slot{padding-top:12px;min-height:0}
+.scene-list {
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:start;
+ gap:clamp(6px,1.55cqw,14px)
+}
+button.scene {
+ flex-direction:column;justify-content:flex-start;gap:6px;min-height:44px;min-width:0;
+ border-radius:12px;color:var(--muted);font-size:12px;font-weight:470;
+ line-height:1.5;padding:0 0 2px;outline-offset:4px
+}
+button.scene:is(:hover,[aria-checked=true]){background-color:transparent;color:#f4fbff}
+button.scene:active {transform:scale(.982)}
+.scene .view {
+ width:100%;height:clamp(45px,10cqw,73px);position:relative;display:block;
+ isolation:isolate;overflow:hidden;border-radius:12px;
+ background:linear-gradient(25deg,#0a1d39,#183762);
+ box-shadow:0 3px 9px #010b1d40;transition:box-shadow .22s var(--ease)
+}
+.scene img {display:block;width:100%;height:100%;object-fit:fill;pointer-events:none;
+ transition:transform .34s var(--ease);opacity:.93}
+.scene .view::after {
+ content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+ box-shadow:inset 0 0 0 1px #d1e7ff33,inset 0 1px #eaf5ff45
+}
+.scene .check,.toggle-mark {display:grid;place-items:center;flex:none}
+.scene .check {
+ position:absolute;bottom:6px;right:6px;width:17px;height:17px;
+ border-radius:50%;background:#d9f1ff;color:#05224a;opacity:0;
+ box-shadow:0 1px 5px #001326b0;transition:opacity .18s
+}
+.scene .check svg,.effect svg {width:13px;height:13px;stroke-width:2.7}
+.scene[aria-checked=true] {font-weight:600}
+.scene[aria-checked=true] .view {box-shadow:0 0 0 1.5px #0a2342,0 0 0 3px #87cdff,0 0 18px #5faafa2b}
+.scene[aria-checked=true] .check {opacity:1}
+.scene:hover:not([aria-checked=true]) .view {box-shadow:0 0 0 1px #a7d6ffba,0 4px 11px #0003}
+:host(:not([data-eco])) .scene:hover img {transform:scale(1.037)}
+.scene .short-title {display:none}
+.scene-meta {
+ display:flex;align-items:center;justify-content:space-between;
+ margin:10px 0 11px;padding-top:10px;border-top:1px solid var(--edge);
+ font-size:11.5px;line-height:17px;gap:4px;color:var(--muted)
+}
+.scene-status {color:var(--blue);font-weight:550}
+.scene-status::before {content:"";display:inline-block;width:5px;height:5px;border-radius:50%;vertical-align:2px;background:currentColor;margin-right:7px}
+.memory{color:#b3c8e0}
+.effects {display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap;margin-inline:-3px}
+button.effect {
+ min-height:27px;font-size:12px;line-height:1.4;color:#c8def8;gap:5px;
+ padding-inline:3px;border-radius:7px
+}
+.toggle-mark {height:14px;width:14px;border-radius:5px;border:1px solid #cbe6ff59;color:#061d3f;transition:background-color .15s}
+.effect svg {opacity:0}
+.effect[aria-checked=true] .toggle-mark {background:#a0d5ff;border-color:#a0d5ff}
+.effect[aria-checked=true] svg {opacity:1}
+.card[data-settings] .switches {padding-block:1px 2px}
+.card[data-settings] .switches .opt {min-height:36px}
+.card[data-settings] .switches button[role=switch] {position:relative}
+.card[data-settings] .switches button[role=switch]::after {content:"";position:absolute;inset:-6px -3px}
+:host([data-eco]) .scene img,:host([data-eco]) button.scene {transition:none}
+@container(max-width:565px){
+  .scene-list{gap:9px}
+  .scene .view {border-radius:10px}
+  .effects {gap:2px;flex-wrap:nowrap;grid-column:1/-1;margin:0}
+  .visual:has(.effects){display:contents}
+  .card[data-settings] .tuning {grid-template-columns:1.1fr 1fr;grid-template-rows:repeat(3,auto) auto;row-gap:5px}
+  .tuning .switches {grid-column:2;grid-row:1/4}
+  .effects {padding-top:6px;border-top:1px solid var(--edge);justify-content:space-around}
+}
+@container(max-width:445px){
+  .scene-list{gap:8px}
+  .scene .view {height:clamp(43px,13cqw,55px);border-radius:9px}
+  button.scene {font-size:11.5px;gap:5px}
+  .scene .check {bottom:4px;right:4px;width:14px;height:14px}
+  .scene .check svg {width:11px;height:11px}
+  .scene-meta {margin:6px 0 8px;padding-top:7px}
+  .card[data-settings] .tuning {display:flex;flex-direction:column;gap:6px}
+  .tuning .visual:has(.effects) {display:flex;gap:5px}
+  .tuning .switches {padding:5px 0 0}
+  .effects {justify-content:space-between;padding:0;border:0}
+  .effects button.effect {font-size:11.5px;min-height:26px}
+  .card[data-settings] .switches .opt {min-height:31px}
+}
+@container(max-width:356px){
+  .scene .long-title,.scene-meta .memory {display:none}
+  .scene .short-title {display:block}
+  .scene-list {gap:7px}
+  .effects .effect {font-size:11px;gap:3px;padding:0}
+  .card[data-settings] .switches {grid-template-columns:1fr 1fr}
+  .card[data-settings] .switches .opt {gap:3px;font-size:11px}
+  .card[data-settings] .switches .opt button:not([role=switch]){font-size:10.5px;padding:4px}
+}
+@container(max-width:294px){
+  .card[data-settings] .switches {grid-template-columns:1fr}
+  .effects {flex-wrap:wrap}
+  .scene-list {gap:5px}
+  .scene .view{border-radius:7px;height:38px}
+}
+@media(forced-colors:active) {
+  .card[data-settings]{background:Canvas;color:CanvasText}
+  button.scene[aria-checked=true] .view,.effect[aria-checked=true] .toggle-mark {outline:2px solid Highlight}
+  button.scene:focus-visible{outline-color:Highlight}
+  .scene .check,.toggle-mark{background:Canvas;color:CanvasText;border:1px solid CanvasText}
+}
+/* Keep the toggle reachable on low windows, even with a user-sized editor. */
+.popup[popover] {
+ max-height:min(var(--space,100vh),calc(100vh - 36px));
+ overflow-x:clip;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+.popup[data-short] .card[data-settings] {padding-block:10px 11px}
+.popup[data-short] .card[data-settings] .slot{padding-top:7px}
+.popup[data-short] .scene .view {height:clamp(39px,8.8cqw,54px)}
+.popup[data-short] button.scene {gap:4px}
+.popup[data-short] .scene-meta {margin:5px 0 6px;padding-top:5px}
+.popup[data-short] .tuning .visual {gap:0}
+.popup[data-short] .tuning .tune {gap:0}
+.popup[data-short] .tune .range {height:21px}
+.popup[data-short] .effects button {min-height:23px}
+.popup[data-short] .switches .opt {min-height:30px;padding-block:4px}
+.popup[data-tiny] .scene-meta {margin:3px 0 5px;font-size:11px;padding-top:4px}
+.popup[data-tiny] .scene .view {height:40px}
+.popup[data-tiny] .tuning {row-gap:3px}
+.popup[data-tiny] .card[data-settings] .head {height:28px}
+.popup[data-tiny] .tuning .tune {grid-template-columns:minmax(92px,105px) 1fr;align-items:center;gap:7px}
+.popup[data-tiny] .tune .caption,.popup[data-tiny] .tune output {font-size:11.5px}
+.popup[data-tiny] .tuning .switches {padding-block:0}
+.popup[data-tiny] .switches .opt{min-height:28px;padding-block:3px}
+@container(max-width:430px){.scene-meta .memory {display:none}}
+@container(min-width:446px) and (max-width:565px){
+ .popup[data-tiny] .tuning .tune{grid-template-columns:minmax(84px,98px) minmax(0,1fr)}
+ .popup[data-tiny] .tuning .switches .opt {min-height:26px;padding-block:2px}
+ .popup[data-tiny] .effects{padding-top:3px}
+}
+@container(max-width:445px){
+ .popup[data-short] .tuning .visual {gap:3px}
+ .popup[data-tiny] .tuning .visual {gap:1px}
+ .popup[data-short] .tuning .switches{padding-top:3px}
+ .popup[data-tiny] .tuning .switches{padding-top:2px}
+}
+
