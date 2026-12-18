@@ -81,7 +81,7 @@ function makeEdge(shell,api){
    watch?.disconnect()
  }
  function sync(){
-   locked=api.prefs.eco||api.reduced()
+   locked=api.prefs.eco||api.reduced()||api.auto===true
    edge.toggleAttribute('data-soft',locked)
    if(!api.prefs.spectrum||document.documentElement.dataset.theme!=='dark')clear()
    else if(armed)request()
@@ -131,7 +131,7 @@ function makeEdge(shell,api){
      const input=el.matches(composer)&&el.querySelector('[data-composer-body] .ProseMirror[data-codex-composer="true"][contenteditable="true"]')
      edge.dataset.kind=input?'composer':el.matches('[data-app-action-sidebar-thread-row]')?'row':el.classList.contains('card')?'panel':'control'
    }
-   const pop=el.closest('.popup[popover],.type-popup[popover]')
+   const pop=el.closest('.popup[popover],.type-popup[popover],.desk-pop[popover]')
    if(pop&&pop.getRootNode()?.host?.matches('lumi-home,lumi-meter')){
       if(edge.parentNode!==pop)pop.append(edge)
       edge.setAttribute('data-popup','')

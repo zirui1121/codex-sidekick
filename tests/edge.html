@@ -20,8 +20,8 @@ const result=document.getElementById('status'),holder=document.getElementById('f
 const check=(ok,msg)=>{if(!ok)throw new Error(msg)}
 async function verify(){
   const prefs={spectrum:true,scene:'classic',highlights:100,eco:false}
-  let compose=null
-  const edge=makeEdge(document.body,{prefs,pointer(){},boxes(){return {compose}},reduced(){return false}})
+  let compose=null,automatic
+  const edge=makeEdge(document.body,{prefs,pointer(){},boxes(){return {compose}},reduced(){return false},get auto(){return automatic}})
   // At 240 Hz three frames can finish before the 14 ms pointer throttle.
   // Wait for two complete tracking intervals, regardless of refresh rate.
   const frame=()=>new Promise(resolve=>{
@@ -80,6 +80,10 @@ async function verify(){
     }
     const el=mount(samples[0][1])
     prefs.eco=false
+    for(const flag of [true,true,false,false,undefined,undefined]){
+      automatic=flag;edge.sync();await point(el)
+      check(current().hasAttribute('data-soft')===(flag===true),'automatic edge fallback')
+    }
     for(const scene of ['classic','ocean','tide','aurora','crystal']){
       prefs.scene=scene;edge.sync()
       await point(el,28)

@@ -69,6 +69,35 @@ class Stats(unittest.TestCase):
         self.assertEqual(r["issues"], 0)
         return r
 
+    def test_only_matching_terminal_events_are_done(self):
+        start = meta() + event("task_started", turn_id="turn") + response()
+        self.main.write_bytes(start + event("task_complete", 8, turn_id="other"))
+        self.assertEqual(self.result()["threads"][0]["completedAt"], 0)
+        with self.main.open("ab") as f:
+            f.write(event("task_complete", 9, turn_id="turn"))
+        data = self.result()["threads"][0]
+        self.assertEqual(data["completedAt"], int(TIME.timestamp()) + 9)
+        with self.main.open("ab") as f:
+            f.write(event("task_started", 10, turn_id="next"))
+        self.assertEqual(self.result()["threads"][0]["completedAt"], 0)
+        with self.main.open("ab") as f:
+            f.write(event("turn_aborted", 12, turn_id="next"))
+        self.assertEqual(self.result()["threads"][0]["completedAt"], 0)
+
+    def test_upgrade_terminal_cache_without_recounting(self):
+        raw = meta() + line("response_item", {"type": "message", "content": "X" * 60000})
+        self.main.write_bytes(raw + event("task_complete", 11, turn_id="turn"))
+        size = self.main.stat().st_size
+        s = dict(role="main", turn="turn", pos=size, size=size, start=0)
+        self.assertEqual(stats.terminal(MAIN, s, self.main), int(TIME.timestamp()) + 11)
+        for patch_data in (dict(role="sub"), dict(role="review"), dict(start=3),
+                           dict(pos=size-1), dict(turn="mismatch")):
+            self.assertEqual(stats.terminal(MAIN, dict(s, **patch_data), self.main), 0)
+        with self.main.open("ab") as f:
+            f.write(event("turn_aborted", 12, turn_id="turn"))
+        s.update(size=self.main.stat().st_size, pos=self.main.stat().st_size)
+        self.assertEqual(stats.terminal(MAIN, s, self.main), 0)
+
     def test_realistic_counter_speed_and_privacy(self):
         db = sqlite3.connect(self.home / "state_5.sqlite")
         db.execute("CREATE TABLE threads (id text, name text, title text)")

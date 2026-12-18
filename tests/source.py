@@ -16,6 +16,8 @@ watch.py
 ideas/issues.html
 ideas/render.py
 client/desktop.cjs
+client/books.cjs
+client/limits.cjs
 client/native_theme.py
 client/paint.cjs
 client/theme.json
@@ -37,6 +39,11 @@ skin/tide.webp
 skin/environments.js
 skin/gallery.cjs
 skin/bundle.cjs
+skin/conversation.css
+skin/desk.css
+skin/desk.js
+skin/stream.js
+skin/sidebar.js
 skin/edge.js
 skin/editor.js
 skin/light.js
@@ -49,6 +56,9 @@ skin/shell.css
 stats/stats.py
 stats/test_stats.py
 tests/bundle.cjs
+tests/desk.cjs
+tests/desk.html
+tests/stream.html
 tests/edge.html
 tests/package.py
 tests/source.py

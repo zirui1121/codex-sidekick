@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: AssemblyTitle("Codex 流光 安装程序")]
 [assembly: AssemblyProduct("Codex 流光")]
-[assembly: AssemblyVersion("3.2.2.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
 
 internal static partial class Setup {
     const string Name = "Codex 流光";
@@ -220,6 +220,10 @@ internal static partial class Setup {
             if(!File.Exists(Path.Combine(target,"skin",name)))throw new IOException("缺少背景文件。");
         if(!File.Exists(Path.Combine(target,"Lumi.exe")) || !File.Exists(mp) || !File.Exists(mcp) ||
            !File.Exists(Path.Combine(target,@"client\desktop.cjs")) || !File.Exists(Path.Combine(target,@"skin\bundle.cjs")) ||
+           !File.Exists(Path.Combine(target,@"client\books.cjs")) || !File.Exists(Path.Combine(target,@"client\limits.cjs")) ||
+           !File.Exists(Path.Combine(target,@"skin\conversation.css")) || !File.Exists(Path.Combine(target,@"skin\desk.css")) ||
+           !File.Exists(Path.Combine(target,@"skin\sidebar.js")) || !File.Exists(Path.Combine(target,@"skin\stream.js")) ||
+           !File.Exists(Path.Combine(target,@"skin\desk.js")) || !File.Exists(Path.Combine(target,"stats.py")) ||
            !File.Exists(Path.Combine(target,@"skin\editor.js")) || !File.Exists(Path.Combine(target,"watch.py")) ||
            !File.Exists(Path.Combine(target,@"skin\edge.js")) || !File.Exists(Path.Combine(target,@"skin\reading.js")) ||
            !File.Exists(Path.Combine(target,@"skin\environments.js")) || !File.Exists(Path.Combine(target,@"skin\gallery.cjs")))
@@ -273,6 +277,14 @@ internal static partial class Setup {
         if(!File.Exists(a)||!File.Exists(b)||new FileInfo(a).Length!=new FileInfo(b).Length)return false;
         return File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b));
     }
+    // stats is loaded at watcher startup. Only upgrade the known 3.2.x file,
+    // with the same v3 index and an additive, optional field for completed turns.
+    static bool KnownStats(string old){
+        if(!File.Exists(old)||new FileInfo(old).Length>1000000)return false;
+        using(var digest=System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(digest.ComputeHash(File.ReadAllBytes(old))).Replace("-","")==
+                "FA755D6E0FF1A20249BA6B30712540F21C7B9A0E75498EECD8BA0207C29122D1";
+    }
     static readonly string[] Backgrounds = {"abyss.webp","ocean.webp","crystal.webp","tide.webp","aurora.webp"};
     static void UpdateView(string stage,string backup){
         if(!Owned() || !Same(Path.GetDirectoryName(stage),Root) || !Same(Path.GetDirectoryName(backup),Root)
@@ -291,7 +303,7 @@ internal static partial class Setup {
             var dir=Path.GetDirectoryName(rel);
             var ext=Path.GetExtension(rel);
             bool background=dir=="skin"&&Backgrounds.Contains(Path.GetFileName(rel));
-            if(!background&&((dir!="skin"&&dir!="client")||(ext!=".css"&&ext!=".cjs"&&ext!=".js")))
+            if(!background&&!(rel=="stats.py"&&KnownStats(to))&&((dir!="skin"&&dir!="client")||(ext!=".css"&&ext!=".cjs"&&ext!=".js")))
                 throw new IOException("本次更新还需要替换运行组件。请保存工作，完全退出 Codex 后重试。");
             if(!Directory.Exists(Path.GetDirectoryName(to)))throw new IOException("缺少外观目录，请先退出 Codex 再重新安装。");
             scripts.Add(rel);
@@ -456,7 +468,7 @@ internal static partial class Setup {
             ForeColor=Color.White, Font=new Font("Microsoft YaHei UI",10), ClientSize=new Size(536,300),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath), AutoScaleMode=AutoScaleMode.Dpi }) {
-            var title=new Label { Text=Uninstall ? "卸载流光" : ShortcutsOnly ? (RestoreShortcuts?"恢复原入口":"启用直达") : exists ? "管理流光 3.2.2" : "安装流光 3.2.2", AutoSize=true, Left=24,Top=19,
+            var title=new Label { Text=Uninstall ? "卸载流光" : ShortcutsOnly ? (RestoreShortcuts?"恢复原入口":"启用直达") : exists ? "管理流光 3.3.0" : "安装流光 3.3.0", AutoSize=true, Left=24,Top=19,
                 Font=new Font("Microsoft YaHei UI",17,FontStyle.Bold) };
             var info=new Label { Left=27,Top=67,Width=482,Height=137, ForeColor=Color.FromArgb(198,221,249),
                 Text=Uninstall ? removal : ShortcutsOnly ? (RestoreShortcuts?restore:direct) :

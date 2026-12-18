@@ -3,9 +3,9 @@ const fs=require('node:fs'),path=require('node:path')
 const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8')
 const {scenes,options,mergeOptions}=require('./gallery.cjs')
 const key='__lumiNativeStyle3'
-const scripts=['editor.js','environments.js','light.js','edge.js','reading.js','panel.js','runtime.js'].map(read).join('\n;\n')
+const scripts=['editor.js','environments.js','light.js','edge.js','reading.js','stream.js','sidebar.js','desk.js','panel.js','runtime.js'].map(read).join('\n;\n')
 const gallery=scenes.map(({file,...s})=>({...s,art:'data:image/webp;base64,'+fs.readFileSync(path.join(__dirname,file)).toString('base64')}))
-const assets={css:read('shell.css'),panel:read('panel.css'),gallery}
+const assets={css:read('shell.css')+'\n'+read('conversation.css'),panel:read('panel.css')+'\n'+read('desk.css'),gallery}
 const threadId=s=>typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s)
 const percent=(n,min,max,standard)=>Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):standard
 const typeSize=n=>percent(Math.round(n/5)*5,80,160,100)
@@ -21,6 +21,10 @@ function init(prefs){
 }
 function packet(data,revision){
  return 'globalThis.'+key+'?.deliver('+quote(data)+','+Number(revision)+')'
+}
+function extras(id,book,limits,completed){
+ if(id!==''&&!threadId(id))throw Error('Invalid thread')
+ return 'globalThis.'+key+'?.extras('+quote({id,book,limits,completed})+')'
 }
 function reading(id,pct,ack){
  if(id!==''&&!threadId(id))throw Error('Invalid thread')
@@ -50,4 +54,4 @@ function select(raw,id,stats){
  const thread=src?Object.fromEntries(['input','cached','total','context','window','tps'].map(k=>[k,Number.isFinite(src[k])?src[k]:null])):null
  return {...stats,thread}
 }
-module.exports={appearance,mergeOptions,reading,threadId,typeSize,init,check,state,packet,action,options,summarize,select}
+module.exports={appearance,mergeOptions,reading,threadId,typeSize,init,check,state,packet,extras,action,options,summarize,select}

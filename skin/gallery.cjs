@@ -23,13 +23,15 @@ function options(p){
  return {period:['7','30','all'].includes(p?.period)?p.period:'7',
    height:pct(p?.height,0,540,0),compact:p?.compact===true,smooth:p?.smooth!==false,eco:p?.eco===true,
    ...looks[id],spectrum:p?.spectrum!==false,scene:id,looks,
-   interactive:p?.interactive!==false,dimLong:p?.dimLong!==false,respond:p?.respond!==false}
+   interactive:p?.interactive!==false,dimLong:p?.dimLong!==false,respond:p?.respond!==false,
+   follow:p?.follow!==false,autoEco:p?.autoEco!==false,quota:p?.quota!==false,
+   paste:p?.paste!==false,pins:p?.pins!==false,unified:p?.unified!==false}
 }
 // A secondary window can have a previous preference snapshot during a drag.
 // Merge only edits made in that window, never the rest of its stale copy.
 function mergeOptions(saved,before,after){
  const x=options(saved),a=options(before),b=options(after)
- for(const k of ['period','height','compact','smooth','eco','spectrum','scene','interactive','dimLong','respond']){
+ for(const k of ['period','height','compact','smooth','eco','spectrum','scene','interactive','dimLong','respond','follow','autoEco','quota','paste','pins','unified']){
    if(b[k]!==a[k])x[k]=b[k]
  }
  for(const {id} of scenes)for(const k of ['brightness','highlights','flow']){

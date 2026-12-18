@@ -3,6 +3,8 @@
 // inherited, private pipe pair. There is no HTTP service or page-to-Node binding.
 const fs=require('node:fs'),path=require('node:path'),{StringDecoder}=require('node:string_decoder')
 const skin=require('../skin/bundle.cjs')
+const {Notebook}=require('./books.cjs')
+const {Limits}=require('./limits.cjs')
 const APP_PAGE=/^app:\/\/-\/index\.html(?:[?#].*)?$/
 const readJSON=file=>{try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return null}}
 const writeJSON=(file,value)=>{
@@ -85,6 +87,7 @@ class WindowSkin{
  constructor(link,target,parent){
    this.link=link;this.target=target;this.parent=parent
    this.session=null;this.context=0;this.live=false;this.lastPacket='';this.version=0
+   this.sentExtras='';this.limitRequest=0;this.profile=0
    this.previous=null;this.front=false;this.visible=true;this.status=null;this.failures=0;this.nextVisit=0
  }
  ask(method,params){return this.link.ask(method,params,this.session)}
@@ -118,7 +121,7 @@ class WindowSkin{
        this.previous=this.parent.prefs
        status=await this.evaluate(skin.init(this.previous))
        if(!status)return
-       this.live=true;this.version=0;this.lastPacket=''
+       this.live=true;this.version=0;this.lastPacket='';this.sentExtras='';this.limitRequest=0;this.profile=0
      }
      // Pausing unmounts the composer and clears its thread id. Reattach first,
      // then sync the current thread's saved size and data in this same pulse.
@@ -141,6 +144,7 @@ class WindowSkin{
           (status.visible&&!status.editing&&await this.evaluate(skin.appearance(desired,status.options))))this.previous=desired
      }
      const sizes=this.parent.reading
+     const book=this.parent.books.commit(status.tools?.changes)
      const ack=sizes.commit(status.fontChanges)
      const pct=sizes.get(status.id)
      if(ack.length||(!status.fontChanges?.length&&status.id&&status.textSize!==pct))
@@ -149,9 +153,30 @@ class WindowSkin{
        if(status.active)await this.action('pause')
        return
      }
-     if(!status.active||!this.visible||!status.place)return
+     if(!status.active||!this.visible)return
      const parent=this.parent
      parent.refresh()
+     if(status.tools){
+       const tools=status.tools
+       if(Number.isSafeInteger(tools.profile)&&tools.profile!==this.profile){
+         this.profile=tools.profile;parent.limits.invalidate()
+       }
+       const manual=Number.isSafeInteger(tools.refresh)&&tools.refresh>this.limitRequest
+       if(manual)this.limitRequest=tools.refresh
+       if(status.place||!parent.prefs.quota)parent.limits.update(parent.prefs.quota,manual)
+       const q=parent.limits.view()
+       const key=[status.id,status.revision,parent.books.rev,parent.limits.rev,q.state,q.values.length,tools.generation,parent.activityVersion].join('/')
+       if(book.ack.length||key!==this.sentExtras||book.error){
+         const marks=parent.books.list(status.id)
+         const completed={}
+         if(Array.isArray(tools.taskKeys))for(const id of tools.taskKeys.slice(0,500)){
+           if(skin.threadId(id)&&parent.completed.has(id))completed[id]=parent.completed.get(id)
+         }
+         const payload=skin.extras(status.id,{...book,items:marks},q,completed)
+         if(await this.evaluate(payload))this.sentExtras=key
+       }
+     }
+     if(!status.place)return
      const gen=[status.revision,status.id,parent.stamp].join('/')
      if(this.lastPacket!==gen&&parent.overview){
        const data=skin.select(parent.raw,status.id,parent.overview)
@@ -166,7 +191,7 @@ class WindowSkin{
  }
  async action(cmd){
    if(!this.context||!this.live)return false
-   if(cmd==='pause')this.lastPacket=''
+   if(cmd==='pause'){this.lastPacket='';this.sentExtras=''}
    try{return !!await this.evaluate(skin.action(cmd))}catch{return false}
  }
  async disconnect(){
@@ -184,6 +209,10 @@ class NativeSkin{
    this.prefs=skin.options(readJSON(this.settings))
    const typeFile=path.join(data,'native-reading.json')
    this.reading=new ReadingSizes(readJSON(typeFile),next=>writeJSON(typeFile,next))
+   const pins=path.join(data,'native-bookmarks.json')
+   this.books=new Notebook(readJSON(pins)||(fs.existsSync(pins)?{}:null),next=>writeJSON(pins,next))
+   this.limits=new Limits()
+   this.completed=new Map();this.activityVersion=0
    this.raw=null;this.overview=null;this.stamp='';this.last=''
    this.child.once('exit',()=>this.stop())
  }
@@ -201,6 +230,12 @@ class NativeSkin{
      const raw=readJSON(this.file),overview=skin.summarize(raw)
      if(!overview)return
      this.raw=raw;this.overview=overview;this.stamp=stamp
+     const completed=new Map()
+     for(const t of raw.threads||[])if(!t.sub&&skin.threadId(t.id)&&Number.isSafeInteger(t.completedAt)&&t.completedAt>0)
+        completed.set(t.id,t.completedAt)
+     if(completed.size!==this.completed.size||[...completed].some(([id,v])=>this.completed.get(id)!==v)){
+       this.completed=completed;this.activityVersion++
+     }
    }catch{}
  }
  async discover(){
@@ -258,7 +293,7 @@ class NativeSkin{
    }
  }
  stop(){
-   this.ended=true;clearTimeout(this.timer);this.windows.clear()
+   this.ended=true;clearTimeout(this.timer);this.limits.clear();this.windows.clear()
  }
 }
 module.exports={NativeSkin,Pipe,APP_PAGE,ReadingSizes}

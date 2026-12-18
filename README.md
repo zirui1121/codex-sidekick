@@ -1,4 +1,4 @@
-# 流光 3.2.2 · Codex 原生界面增强源码
+# 流光 3.3.0 · Codex 原生界面增强源码
 
 [使用说明](Lumi-使用说明.md) 与 [验证记录](Lumi-验证记录.md) 面向使用者。验证记录中的录屏和截图位于交付目录，另行提供。在 Windows x64 上构建。所有运行时代码都在本压缩包内，无需安装 npm 包或 Python 第三方包。
 
@@ -15,7 +15,7 @@
 
 ```powershell
 .\build.ps1 -OutFile .\release\Lumi-Setup.exe
-node --test .\tests\bundle.cjs
+node --test .\tests\bundle.cjs .\tests\desk.cjs
 python -B -m unittest discover -s .\stats -p 'test_*.py' -v
 python -I -B .\ideas\render.py .\release
 python -I -B .\tests\source.py .\release\Lumi-Source.zip
@@ -32,6 +32,10 @@ python -I -B .\tests\source.py .\release\Lumi-Source.zip
 `ideas/issues.html` 是离线投票清单，直接打开时使用相对路径读取项目已有的海面素材。`ideas/render.py` 生成内嵌素材的单文件 `Lumi-GitHub.html`。它不在安装器载荷中。原始 GitHub 报告以原帖更新为准。
 
 ## 集成测试
+
+`tests/stream.html` 会在模拟的原生对话里检查跟随与停读、保持选区、主动回到底部、书签定位、连续两次粘贴反馈与退出清理。图片来自本地样例，不访问系统剪贴板。
+
+在 Chrome 或 Edge 中打开 `tests/desk.html`，页面会使用两类原生行标识的模拟数据，验证顶部八个菜单项、来源筛选、同名会话的精确跳转、跨模式入口、账户切换清理、项目区和原生状态的保留。这项测试不需要登录。测试不代表已验证用户的云端历史。`tests/desk.cjs` 覆盖书签、额度、临时减效、并发设置和任务状态，运行时不会请求账户数据。
 
 可先在 Chrome 或 Edge 中打开 `tests/edge.html`。该页面只加载源码包里的 `skin/edge.js`，用离线示例逐项验证输入框彩边、其他控件黑框白光、指针跟随、轻量模式和停用清理。无需打开 Codex 或读写用户数据。它仅检查通用控件行为，实际原生窗口的测试记录见验证文档。
 
@@ -55,6 +59,11 @@ python -B -X utf8 .\tests\package.py --active
 | --- | --- |
 | `launcher/Lumi.cs` | 只显示托盘菜单和必要的启动提示，处理同一用户的重复调用，等待用户自己退出已打开的原程序 |
 | `client/desktop.cjs` | 调用已注册的原版应用入口，启动本机增量统计。发布版沿用当前用户目录 |
+| `client/limits.cjs` | 调用商店包自带的 Codex app-server。只发送初始化和 `account/rateLimits/read`。对读数筛选、节流、过期处理，不落盘 |
+| `client/books.cjs` | 在本地校验并原子写入书签。使用会话、轮次与回复标识定位，限制自填名称长度和总数 |
+| `skin/sidebar.js`、`skin/conversation.css` | 按原生行标识区分来源，只在最近对话下筛选，保留原生项目、菜单和进度控件。仅在用户点击时切换模式或打开对应标识的会话 |
+| `skin/stream.js` | 已完成回复的书签按钮、阅读跟随、图片预览确认、按需短时采样和自动减效 |
+| `skin/desk.js`、`skin/desk.css` | 共用的额度、任务和书签面板。任务标题只用于当前窗口显示，跨进程仅传本机会话标识 |
 | `client/paint.cjs`、`skin/bundle.cjs` | 通过继承的调试管道匹配主页面，在隔离世界中加载固定的展示逻辑，筛选传入页面的本地统计字段 |
 | `skin/runtime.js`、`skin/shell.css` | 识别当前可见的主页和对话、清理隐藏页、布置主界面、支持暂停与恢复 |
 | `skin/editor.js` | 读取原生编辑器选区的几何位置，在组字和提交期间平滑移动辅助光标，提供可拖动上沿 |
@@ -70,7 +79,7 @@ python -B -X utf8 .\tests\package.py --active
 | `setup/Setup.cs` | 检查依赖和安装目录、迁移旧版、注册本地插件、管理界面、卸载及恢复 |
 | `setup/Shortcuts.cs` | 识别已安装应用和已知入口，按原始字节备份、替换、回滚、还原快捷方式 |
 
-本次安装器和界面组件为 3.2.2，保留 3.0.0 托盘程序与 MCP 接口。暂停后重新启用界面时，先重新取得已挂载的对话标识，在同一轮同步中恢复该对话字号。旧开关字段 `spectrum` 仍控制全部悬停描边。桌面启动后 `native-status.json` 会报告运行中的外观版本。安装器可以在完全退出时重装，也可在 3.x 正运行且依赖一致的情况下只更新本地界面文件和入口。操作前核对程序归属、目录与宿主版本，逐项替换，遇到锁定文件时回滚。
+本次安装器和界面组件为 3.3.0，保留 3.0.0 托盘程序与 MCP 接口。桌面启动后 `native-status.json` 会报告运行中的外观版本。安装器可以在完全退出时重装，也可在 3.x 正运行且依赖一致的情况下更新界面和入口。升级旧版统计模块时校验原文件的 SHA-256，保持 v3 索引格式，只增加可选的完成时间。新程序在下一次启动时读取。安装前核对程序归属、目录与宿主版本，逐项替换，遇到锁定文件时回滚。`--active` 测试可通过 `LUMI_TEST_PRIOR_STATS` 指定原版 3.2.2 的 `stats.py`，额外检验兼容更新。
 
 流光需要一个具备页面执行能力的本机进程间管道。发布代码没有本地 HTTP 调试服务、远程页面脚本入口、录屏功能或管理对话的 RPC。修改展示层时，保留主页面和窗口校验、指令白名单、选区及减少动态效果下的系统光标回退。检查安装包时可使用交付目录的 `SHA256SUMS.txt` 对照。
 

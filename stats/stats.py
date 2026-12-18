@@ -92,7 +92,7 @@ def inventory(home):
 def fresh(uid):
     return dict(id=uid, role="main", model="", days={}, context=None, window=None,
                 updated=0, tps=None, pos=0, size=0, mtime=0, start=0, turn="",
-                out=0, modern=False, skip=0, responseHashes=[], errors=0)
+                out=0, modern=False, skip=0, responseHashes=[], errors=0, completedAt=0)
 
 
 def dayrow(s, ts):
@@ -147,6 +147,8 @@ def consume(s, row, initial):
             uid = THREAD_ID.search(head[:280])
             if uid and uid[1].decode() != s["id"]:
                 return
+            if event == b"user_message" or (event == b"item_completed" and b"UserMessage" in head[:512]):
+                s["completedAt"] = 0
             when = TIME.search(head[:180])
             if when:
                 dayrow(s, stamp(when[1].decode()))["messages"] += 1
@@ -185,18 +187,18 @@ def consume(s, row, initial):
                 return
             s["responseHashes"] = (s["responseHashes"] + [digest])[-24:]
         if p.get("turn_id") and s["turn"] != p["turn_id"]:
-            s.update(turn=p["turn_id"], start=0, out=0)
+            s.update(turn=p["turn_id"], start=0, out=0, completedAt=0)
         # Never sum thread_token_usage. Forks can inherit their parent's totals.
         record(s, ts, p.get("model"), values)
     elif event == b"task_started":
-        s.update(turn=p.get("turn_id"), start=ts, out=0)
+        s.update(turn=p.get("turn_id"), start=ts, out=0, completedAt=0)
         s["window"] = number(p.get("model_context_window")) or s["window"]
     elif event in (b"turn_aborted", b"task_complete"):
         if p.get("turn_id") and s["turn"] != p["turn_id"]:
             return
         if s["start"] and event == b"task_complete":
             speed(s, number(p.get("duration_ms")) or (ts - s["start"]) * 1000)
-        s.update(start=0, out=0)
+        s.update(start=0, out=0, completedAt=int(ts) if event == b"task_complete" else 0)
     elif event == b"token_count":
         info = p.get("info") or {}
         s["window"] = number(info.get("model_context_window")) or s["window"]
@@ -263,6 +265,34 @@ def scan(uid, source, previous, throttle):
         return s
 
 
+def terminal(uid, s, path):
+    """Upgrade a v3 cache without rescanning old chats. Unknown is never done."""
+    if s.get("role") != "main" or s.get("start") or s["pos"] != s["size"]:
+        return 0
+    start = max(0, s["pos"] - 32768)
+    try:
+        with open(path, "rb") as stream:
+            stream.seek(start)
+            rows = stream.read(s["pos"] - start).splitlines()
+        for row in reversed(rows[1 if start else 0:]):
+            if b'"event_msg"' not in row[:180]:
+                continue
+            kinds = ROW_KIND.findall(row[:360])
+            if len(kinds) < 2 or kinds[0] != b"event_msg":
+                continue
+            if kinds[1] in (b"task_started", b"turn_aborted", b"user_message"):
+                return 0
+            if kinds[1] == b"task_complete":
+                event = json.loads(row)
+                p = event["payload"]
+                if p.get("thread_id", uid) != uid or p.get("turn_id", s["turn"]) != s["turn"]:
+                    return 0
+                return int(stamp(event["timestamp"])) if p.get("type") == "task_complete" else 0
+    except (OSError, KeyError, ValueError, AttributeError, TypeError, OverflowError, RecursionError):
+        pass
+    return 0
+
+
 def bucket():
     return dict(empty(), subTokens=0, reviewTokens=0, sessions=set(), messages=0,
                 dates=set(), models={})
@@ -286,6 +316,7 @@ def summarize(index, complete=True, issues=0, today=None):
         role = s["role"]
         errors += s["errors"]
         t = dict(empty(), id=uid, sub=role != "main", role=role,
+                 completedAt=s.get("completedAt", 0) if role == "main" else 0,
                  **{key: s[key] for key in ("model", "updated", "context", "window", "tps")})
         for day, row in s["days"].items():
             if day not in daily:
@@ -391,7 +422,13 @@ def run(home, folder, watch, stop):
                 if watch and number_done < len(ordered) and time.monotonic() - last_save > 1.3:
                     publish(False)
                     last_save = time.monotonic()
-            if changed or retired or old_date != date.today() or errors != old_errors or not output.exists():
+            upgraded = False
+            if old_date is None:
+                for uid, s in sorted(index.items(), key=lambda pair: -pair[1]["mtime"])[:220]:
+                    if "completedAt" not in s and uid in files:
+                        s["completedAt"] = terminal(uid, s, files[uid][2])
+                        upgraded = True
+            if changed or upgraded or retired or old_date != date.today() or errors != old_errors or not output.exists():
                 publish(True)
             old_date, old_errors = date.today(), errors
         except OSError:

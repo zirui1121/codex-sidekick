@@ -1,4 +1,4 @@
-// All numbers come from sanitized local telemetry. Native billing/limits UI remains untouched.
+// Local token counts and official quota windows have separate controls.
 function makePanel(placement,base,api,panelCss){
  const home=placement==='home'
  const host=document.createElement(home?'lumi-home':'lumi-meter')
@@ -9,6 +9,11 @@ function makePanel(placement,base,api,panelCss){
  const popup=node('div','popup'),meter=node('div','meter'),mini=node('button','mini')
  const alert=node('div','warn')
  const icons={
+   gauge:'M3 12a9 9 0 1 1 9 9 9 9 0 0 1-9-9ZM12 7v5l3.5 2',
+   list:'M9.5 6H21M9.5 12H21M9.5 18H21M3 6l1.25 1.25L6.5 4.5M3 12l1.25 1.25L6.5 10.5M3 18h3',
+   pin:'M6 3.5h12c.8 0 1 .6 1 1.5v16l-7-4.8L5 21V5c0-.9.2-1.5 1-1.5Z',
+   pen:'m4 16 12-12c1.1-1.1 2.4-1 3.5.1s1.2 2.5.1 3.5L7.5 19.7 3 21l1-5Zm10-10 4 4',
+   go:'M12 4v16m-7-7 7 7 7-7',
    tick:'M5.3 12.3l4.4 4.4L18.9 7',
    token:'M12 3 21 8 12 13 3 8 12 3ZM3 12l9 5 9-5M3 16l9 5 9-5',
    cache:'M20.4 9a8.6 8.6 0 0 0-15.3-2L3 10m0-5v5h5M3.6 15a8.6 8.6 0 0 0 15.3 2l2.1-3m0 5v-5h-5',
@@ -247,17 +252,24 @@ function makePanel(placement,base,api,panelCss){
    const meta=slot.querySelector('.scene-status')
    if(meta){
      const mode=document.documentElement.dataset.theme!=='dark'?'切到深色外观后显示':
-       api.reduced()?'系统简化显示':api.prefs.eco?'轻量模式':api.dimmed?'阅读减光中':api.prefs.flow===0?'静止':''
+       api.reduced()?'系统简化显示':api.prefs.eco?'轻量模式':api.auto?'已自动减效':api.dimmed?'阅读减光中':api.prefs.flow===0?'静止':''
      const text=choice.title+(mode?' · '+mode:'')
      if(meta.textContent!==text)meta.textContent=text
    }
    restore.title='还原「'+choice.title+'」的亮度、高光和流速'
    restore.setAttribute('aria-label',restore.title)
  }
- function extras(){
-   const line=node('div','effects')
-   line.setAttribute('role','group');line.setAttribute('aria-label','通用动效')
-   for(const [key,label,note] of [
+ function extras(tools=false){
+   const line=node('div',tools?'effects feature-set':'effects')
+   line.setAttribute('role','group');line.setAttribute('aria-label',tools?'对话工具':'通用动效')
+   for(const [key,label,note] of tools?[
+     ['unified','会话来源','在原生侧栏的最近对话下显示来源和筛选'],
+     ['pins','回复书签','在回复操作区收藏本机对话的关键解答'],
+     ['follow','跟随回复','在底部跟随新内容，上翻或选择文字时暂停'],
+     ['autoEco','自动减效','持续掉帧时暂停背景绘制，稳定后恢复'],
+     ['quota','剩余额度','通过本机 Codex 官方接口读取账户额度，关闭后停止刷新'],
+     ['paste','粘贴提示','等待原生截图预览加载成功']
+   ]:[
      ['interactive','指针互动','鼠标带动视差和微小水波'],
      ['dimLong','阅读减光','长对话中自动降低背景亮度与流速'],
      ['respond','生成微光','原生停止按钮出现时，输入框边缘柔和发光']
@@ -322,7 +334,7 @@ function makePanel(placement,base,api,panelCss){
    }
    visual.append(extras())
    grid.append(visual,switches)
-   slot.append(grid)
+   slot.append(grid,extras(true))
    syncControls()
  }
  function editTheme(){
@@ -385,6 +397,11 @@ function makePanel(placement,base,api,panelCss){
    meter.append(shortcuts)
    shadow.append(typePop)
  }
+ const desk=makeDeskPanel({api,home,host,shadow,group,card,shortcuts,meter,node,icon,button,toggleOnPress})
+ const miniLine=node('div','mini-line')
+ const source=node('span','source-badge','Codex')
+ source.prepend(originIcon('Codex'));source.title='Codex 对话'
+ if(!home)meter.prepend(source)
  function readSync(){
    if(home)return
    const n=api.reading.size,allowed=api.reading.available
@@ -455,6 +472,7 @@ function makePanel(placement,base,api,panelCss){
    api.layout()
  }
  function position(){
+   desk.position()
    if(typePop.matches(':popover-open')){
      const r=typeButton.getBoundingClientRect(),box=host.getBoundingClientRect()
      const w=typePop.offsetWidth,h=typePop.offsetHeight
@@ -495,13 +513,17 @@ function makePanel(placement,base,api,panelCss){
    if(popup.matches(':popover-open'))popup.hidePopover();else open()
  }
  function refresh(force=false){
-   host.toggleAttribute('data-eco',api.prefs.eco||api.reduced())
+   host.toggleAttribute('data-eco',api.prefs.eco||api.reduced()||api.auto)
+   source.hidden=!api.prefs.unified
+   desk.sync()
    if(active==='options')syncControls()
    const now=home?(condensed||api.prefs.compact?'mini':'home'):'meter'
    if(finger!==now||force){
      finger=now
      if(popup.matches(':popover-open'))popup.hidePopover()
-     wrap.replaceChildren(now==='mini'?mini:now==='home'?card:meter)
+     if(now==='mini')miniLine.replaceChildren(mini,desk.tray)
+     if(now==='home')group.insertBefore(desk.tray,terms)
+     wrap.replaceChildren(now==='mini'?miniLine:now==='home'?card:meter)
      if(now==='home'){close.title='收起用量';close.setAttribute('aria-label',close.title);paint()}
      meterData()
    }
@@ -537,9 +559,9 @@ function makePanel(placement,base,api,panelCss){
  })
  mini.type='button';mini.addEventListener('click',open)
  refresh()
- return {host,open,readSync,readingState(){if(active==='options')syncControls()},
-   get editing(){return typePop.matches(':popover-open')||active==='options'&&(popup.matches(':popover-open')||finger==='home')},
-   get frames(){return [card,metric,shortcuts,mini,typeCard]},
+ return {host,open,readSync,desk,readingState(){if(active==='options')syncControls()},
+   get editing(){return desk.editing||typePop.matches(':popover-open')||active==='options'&&(popup.matches(':popover-open')||finger==='home')},
+   get frames(){return [card,metric,shortcuts,mini,typeCard,...desk.frames]},
    get big(){return home&&finger==='home'},
    fit(maxWidth,tight){
      if(home){
@@ -556,8 +578,9 @@ function makePanel(placement,base,api,panelCss){
         lastPlot=k;paint()
       }
    },
-   sync(){refresh();if(active==='options')host.toggleAttribute('data-eco',api.prefs.eco||api.reduced())},
+   sync(){refresh()},
    destroy(){
+     desk.destroy()
      if(typePop.matches(':popover-open'))typePop.hidePopover()
      if(popup.matches(':popover-open'))popup.hidePopover()
      host.remove()

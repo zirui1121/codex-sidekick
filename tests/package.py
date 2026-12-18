@@ -193,6 +193,14 @@ class Session {
     for name in oldFiles:
         (target/name).write_text('/* v3.0 '+name+' */',encoding='ascii')
     additions=['skin/'+item for item in ('reading.js','environments.js','gallery.cjs','aurora.webp','crystal.webp','ocean.webp','tide.webp')]
+    additions+=['client/books.cjs','client/limits.cjs','skin/stream.js','skin/sidebar.js','skin/desk.js','skin/desk.css','skin/conversation.css']
+    prior=os.environ.get('LUMI_TEST_PRIOR_STATS')
+    if prior:
+        import hashlib
+        old=P(prior).read_bytes()
+        assert hashlib.sha256(old).hexdigest()=='fa755d6e0ff1a20249ba6b30712540f21c7b9a0e75498eecd8ba0207c29122d1'
+        (target/'stats.py').write_bytes(old)
+        oldFiles.append('stats.py')
     for name in additions:
         (target/name).rename(test/('withheld-'+P(name).name))
     def snapshot():
@@ -211,6 +219,13 @@ class Session {
         raise AssertionError('fake process did not signal '+name)
     try:
         marker('ready')
+        before=(target/'stats.py').read_bytes()
+        (target/'stats.py').write_bytes(before+b'\n# unexpected local edits\n')
+        fail('/install')
+        assert (target/'stats.py').read_bytes()==before+b'\n# unexpected local edits\n'
+        (target/'stats.py').write_bytes(before)
+        assert snapshot()==original
+        print('PASS unrecognized stats module is preserved',flush=True)
         fail('/install')
         assert fake.poll() is None
         check_restored()

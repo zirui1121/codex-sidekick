@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN" data-lumi="3" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>流光 · 来源与状态测试</title>
+<link rel="stylesheet" href="../skin/conversation.css">
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;background:#060d1e;color:#eaf2ff;font:14px/1.5 "Segoe UI Variable","Microsoft YaHei UI",sans-serif}
+ #sample{display:flex;align-items:stretch;min-height:100vh}
+ .sidebar-foreground{flex:none;width:312px;min-width:200px;min-height:100vh;display:flex;flex-direction:column;padding:0 9px 9px;
+ background:radial-gradient(ellipse 260px 74px at 42% 6%,#38549728,transparent),linear-gradient(160deg,#101b30,#080f20 65%,#0b172c);
+ border-right:1px solid #c4e1ff16;border-radius:0 16px 16px 0}
+ .sidebar-foreground button:not(lumi-sources button){font-family:inherit;color:inherit}
+ button{cursor:pointer}
+ button:not(lumi-sources button){display:flex;align-items:center;color:inherit;gap:9px;font-size:inherit;font-family:inherit;background:transparent;border:0;padding:0 7px;border-radius:10px;height:31px}
+ button:not(lumi-sources button):hover{background:#d6e5ff12}
+ .title{display:flex;align-items:center;height:45px;padding-right:10px;margin-bottom:6px}
+ #mode{font-size:19px;letter-spacing:-.5px;font-weight:610;margin-right:auto}
+ #mode::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-1px) rotate(45deg);opacity:.8}
+ .title>svg{width:16px;margin-left:17px;opacity:.7}
+ svg:not(lumi-sources svg,lumi-origin svg){width:16px;height:16px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+ #upper{display:grid;gap:1px;color:#c4ccdb;margin-bottom:14px}
+ #upper button{text-align:left}
+ #upper svg{width:15px;height:15px}
+ .heading{padding:6px 7px;color:#aabbd0}
+ #project{margin-bottom:11px}
+ .native{display:flex;align-items:center;min-width:0;width:100%;border-radius:10px;color:#c6d1e3;margin:1px 0}
+ .native[aria-current=page]{background:#82adfa24;box-shadow:inset 0 1px #c8e0ff38,inset 0 0 0 1px #ffffff08;color:white}
+ [data-thread-title-trigger]{min-width:0;flex:1}
+ .native button{display:flex;width:100%;min-width:0;text-align:left;gap:0!important}
+ [data-thread-title]{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+ [data-sidebar-indicator]{display:inline-block;margin-right:10px;width:11px;height:11px;flex:none;border-radius:100%;border:1.6px solid #dae6ff44;border-top-color:#e2f2ff}
+ #profile{height:36px;margin-top:auto;color:#acc1dc}
+ main{padding:28px;max-width:640px} #result{padding:14px;margin:20px 0;background:#a3bde911;border-radius:14px}
+ main p{color:#acbcd6} main button{margin-top:8px}
+ [role=menu]{position:absolute;top:42px;left:8px;background:#192638;border-radius:10px;padding:5px;z-index:4}
+ [role=menu][hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="sample">
+ <aside class="sidebar-foreground" data-sidebar-navigation-root>
+  <div class="title">
+   <button id="mode" aria-haspopup="menu" aria-controls="modes" aria-expanded="false" aria-label="切换模式，当前模式：Codex">Codex</button>
+   <svg viewBox="0 0 24 24"><path d="M3 6h18M6 12h12m-8 6h4"/></svg><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 5 5"/></svg>
+  </div>
+  <nav id="upper"></nav>
+  <section data-app-action-sidebar-section data-app-action-sidebar-section-heading="Projects" id="project">
+    <div class="heading">项目 ﹥</div><div id="extra" hidden></div>
+  </section>
+  <section data-app-action-sidebar-section data-app-action-sidebar-section-heading="Recents" data-app-action-sidebar-section-collapsed="false" id="recent">
+    <div class="heading">最近</div>
+    <div data-sidebar-nav-list><div role="list" id="list"></div></div>
+  </section>
+  <button id="profile" aria-haspopup="menu" aria-label="打开个人资料菜单">流光 · 示例数据</button>
+ </aside>
+ <main>
+  <div data-app-shell-header-toolbar><button class="conversation-header-control" aria-haspopup="menu"><span class="truncate">开发 Codex 桌面优化插件</span></button></div>
+  <div id="result" role="status">正在检查来源、同名跳转与菜单保留</div>
+  <p>这是一份离线测试页面。菜单、项目和会话均使用示例数据。测试直接加载发布版的侧栏和状态组件，不读取账号或聊天记录。</p>
+  <button onclick="location.reload()">重新检查</button>
+ </main>
+</div>
+<div id="modes" role="menu" hidden><button role="menuitem">ChatGPT 工作</button><button role="menuitem">Codex</button></div>
+<script src="../skin/desk.js"></script>
+<script src="../skin/sidebar.js"></script>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
+const wait=(ms=160)=>new Promise(resolve=>setTimeout(resolve,ms))
+const node=(tag,label='')=>{const e=document.createElement(tag);if(label)e.textContent=label;return e}
+const nav=[
+ ['新聊天','M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M9 15l1-4L18 3l3 3-8 8Z'],
+ ['dot','M7 5a6 6 0 0 1 10 0q5 1 5 7t-5 7q-5 5-10 0-5-1-5-7t5-7M8 11h1m6 0h1'],
+ ['定时任务','M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2-2v4m10-4v4M7 13l3 3 7-7'],
+ ['资料空间','M4 6h12l2 14H5ZM7 3h13l1 14M8 10h6'],
+ ['代码审查','M5 6v12M14 4l-3 3 3 3m-3-3h3q5 0 5 5v5M3 5a2 2 0 1 1 4 0 2 2 0 1 1-4 0M3 19a2 2 0 1 1 4 0 2 2 0 1 1-4 0M17 19a2 2 0 1 1 4 0 2 2 0 1 1-4 0'],
+ ['插件','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0Zm3-3V4m-2 10-5 2m9-2 5 2'],
+ ['站点','M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z'],
+ ['Canva','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-6-3q-1-5-5 0c-3 5-1 11 5 5']
+]
+for(const [title,d] of nav){
+ const b=node('button',title)
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path')
+ svg.setAttribute('viewBox','0 0 24 24');p.setAttribute('d',d);svg.append(p);b.prepend(svg)
+ $('#upper').append(b)
+}
+let clicked='',upperHits=0,profile=$('#profile'),mode=$('#mode'),list=$('#list')
+const uid=i=>'12345678-1234-1234-aaaa-'+String(i).padStart(12,'0')
+const samples=[
+ ['Codex','开发 Codex 桌面优化插件','working'],['ChatGPT','微积分期末复习'],['Codex','修复 C 数组越界','working'],
+ ['ChatGPT','光学实验报告'],['Codex','构建 Arcaea B30 查询工具'],['ChatGPT','工程制图复习'],
+ ['Codex','优化输入框动效'],['ChatGPT','英语词汇整理'],['Codex','蓝色玻璃桌面主题'],['ChatGPT','复习计划'],
+ ['Codex','整理插画素材'],['ChatGPT','节奏游戏成绩分析']
+]
+function item([source,title,task],i){
+ const a=node('div'),r=node('div'),t=node('div'),b=node('button'),label=node('span',title)
+ a.setAttribute('role','listitem');r.className='native'
+ if(source==='Codex'){
+   r.setAttribute('data-app-action-sidebar-thread-row','')
+   r.dataset.appActionSidebarThreadId='local:'+uid(i)
+   r.dataset.appActionSidebarThreadTitle=title
+ }else if(i===3)r.dataset.sidebarArchiveChatgptId=uid(i)
+ else a.dataset.sidebarChatgptConversationKey='chatgpt:'+uid(i)
+ if(i===0){r.setAttribute('aria-current','page');r.dataset.appActionSidebarThreadActive='true'}
+ t.dataset.threadTitleTrigger='true';b.dataset.interactiveRowButton='true'
+ b.setAttribute('aria-label',title);b.addEventListener('click',()=>clicked=source+'|'+uid(i))
+ label.dataset.threadTitle='true';b.append(label);t.append(b);r.append(t)
+ if(task){const indicator=node('i');indicator.dataset.sidebarIndicator=task;r.append(indicator)}
+ a.append(r);return a
+}
+const fill=entries=>list.replaceChildren(...entries.map(([v,i])=>item(v,i)))
+const full=samples.map((v,i)=>[v,i])
+fill(full)
+const original=[...$('#upper').children]
+for(const b of original)b.addEventListener('click',()=>upperHits++)
+const proj=item(['Codex','任务复核','approval'],95)
+$('#extra').dataset.appActionSidebarProjectLabel='练习项目'
+$('#extra').append(proj)
+const api={prefs:{unified:true},id:uid(0),updated(){}}
+api.desk=makeDeskState(api)
+const check=(v,n)=>{if(!v)throw Error(n)}
+const modeItems=$('#modes')
+mode.addEventListener('keydown',e=>{
+ if(e.key==='Enter'){mode.setAttribute('aria-expanded','true');modeItems.hidden=false}
+})
+for(const button of modeItems.children)button.addEventListener('click',()=>{
+ modeItems.hidden=true
+ mode.textContent=button.textContent;mode.setAttribute('aria-expanded','false')
+ const chat=mode.textContent.startsWith('ChatGPT')
+ mode.setAttribute('aria-label','切换模式，当前模式：'+mode.textContent)
+ fill(full.filter(([v])=>v[0]===(chat?'ChatGPT':'Codex')))
+})
+async function test(){
+ const s=makeSidebar($('#sample'),api)
+ const pick=name=>$('lumi-picker button[data-source="'+name+'"]').click()
+ const visible=()=>all('#list [role=listitem]').filter(e=>e.offsetWidth)
+ check(all('lumi-sources').length===1&&$('#recent lumi-sources'),'only recents')
+ check(all('#list lumi-origin').length===samples.length,'source markers')
+ check(all('#list [data-lumi-source=ChatGPT]').length===6,'source type')
+ check(all('#project lumi-origin,#project [data-lumi-filtered]').length===0,'project')
+ check(api.desk.work.filter(v=>v.state==='wait').length===1,'waiting')
+ check(api.desk.work.filter(v=>v.state==='run').length===2,'working')
+ check(!JSON.stringify(api.desk.status()).includes('任务复核'),'local title')
+ pick('ChatGPT');check(visible().length===6&&visible().every(r=>r.querySelector('[data-lumi-source=ChatGPT]')),'ChatGPT only')
+ check(!$('#extra').hasAttribute('data-lumi-filtered'),'project unchanged')
+ pick('Codex');check(visible().length===6,'Codex only')
+ pick('all')
+ for(const [i,b] of original.entries()){check($('#upper').children[i]===b&&b.offsetWidth,'native nav item');b.click()}
+ check(upperHits===8,'native nav handler')
+ check(all('#list [data-sidebar-indicator]').every(n=>n.offsetWidth>0),'native indicator')
+ const same='同名对话'
+ const both=[[['ChatGPT',same],20],[['Codex',same],21],[['Codex',same],22]]
+ fill(both);await wait()
+ check(s.open(uid(22))&&clicked==='Codex|'+uid(22),'exact local ID')
+ list.children[0].querySelector('button').click();check(clicked==='ChatGPT|'+uid(20),'chat ID')
+ check(!s.open(uid(80)),'missing ID')
+ const old=list.children[2],next=old.firstChild
+ next.dataset.appActionSidebarThreadTitle='变更后的标题'
+ next.querySelector('button').setAttribute('aria-label','变更后的标题')
+ next.append(Object.assign(document.createElement('i'),{className:'wait'}))
+ next.lastChild.dataset.sidebarIndicator='approval';await wait()
+ check(api.desk.work.some(t=>t.title==='变更后的标题'&&t.state==='wait'),'native observer')
+ clicked=''
+ fill(full.filter(([v])=>v[0]==='Codex'));await wait()
+ pick('ChatGPT');await wait(390)
+ check(mode.textContent.startsWith('ChatGPT'),'native mode click')
+ pick('all');await wait()
+ check($('lumi-shelf button[data-source=Codex]'),'opposite mode shortcuts')
+ $('lumi-shelf button[data-source=Codex]').click();await wait(480)
+ check(clicked==='Codex|'+uid(0)&&mode.textContent==='Codex','opposite mode ID jump')
+ profile.textContent='不同的测试账户';await wait()
+ check(!$('lumi-shelf button'),'account invalidation')
+ fill(full);await wait();profile.textContent='流光 · 示例数据'
+ $('#recent').dataset.appActionSidebarSectionCollapsed='true';await wait()
+ check(!$('lumi-sources'),'collapse')
+ $('#recent').dataset.appActionSidebarSectionCollapsed='false';await wait()
+ api.prefs.unified=false;s.sync()
+ check(!document.querySelector('lumi-sources,lumi-origin,[data-lumi-filtered],[data-lumi-source]'),'disable')
+ api.prefs.unified=true;s.sync()
+ check(all('lumi-sources').length===1,'re-enable')
+ s.destroy()
+ check(!document.querySelector('lumi-sources,lumi-origin,[data-lumi-filtered],[data-lumi-source]'),'cleanup')
+ window.current=makeSidebar($('#sample'),api)
+ $('#result').textContent='通过 · 来源识别、同名跳转、模式切换、上方菜单和任务状态'
+ $('#result').dataset.pass='true'
+}
+test().catch(e=>{$('#result').textContent=e.message;$('#result').dataset.pass='false';console.error(e)})
+</script>
+</body>
+</html>

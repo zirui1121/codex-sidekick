@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>流光 · 选区、跟随和粘贴回归测试</title>
+<style>
+body {font:15px/1.6 system-ui,sans-serif;color:#e1eafa;background:#091325;margin:32px auto;max-width:800px}
+#pane {height:255px;border:1px solid #456;overflow:auto;overflow-anchor:none;padding:12px}
+#items {height:850px} #pictures img {width:60px} [data-lumi-pin] {width:28px;height:28px}
+</style>
+<body>
+<div id="pane" class="thread-scroll-container">
+ <div id="items"></div>
+ <article data-response-update-thread="11111111-aaaa-bbbb-cccc-eeeeeeeeeeee" data-response-update-item="msg_1" data-response-update-turn="turn_9" data-completed-response-item="msg_1" data-final-response="true">
+  <p id="first">一段可以选中、收藏和定位的内容。</p>
+  <div class="turn-action-controls"><div data-markdown-copy="exclude"></div></div>
+ </article>
+ <section id="compose">
+  <div data-composer-attachments-row id="pictures"></div>
+  <div id="editor" contenteditable="true">图片粘贴测试</div>
+  <button aria-label="停止">本机模拟生成中</button>
+ </section>
+</div>
+<p id="status">正在检查…</p>
+<script src="../skin/stream.js"></script>
+<script>
+const $=s=>document.querySelector(s)
+const pane=$('#pane'),root=$('#compose'),edit=$('#editor'),items=$('#items')
+const next=async()=>{await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>requestAnimationFrame(r))}
+const check=(v,label)=>{if(!v)throw Error(label)}
+let news=false,notice='',pin=null
+const api={id:$('article').dataset.responseUpdateThread,auto:false,
+ prefs:{autoEco:false,pins:true,follow:true,paste:true},
+ desk:{has:b=>!!pin,toggle:b=>{pin=b}},
+ news:v=>news=v,notice:v=>notice=v,reduced:()=>true}
+async function test(){
+ pane.scrollTop=pane.scrollHeight
+ const observer=makeStream(root,edit,api)
+ await next()
+ const more=()=>{items.style.height=items.offsetHeight+95+'px';items.append(document.createElement('span'))}
+ more();await next()
+ check(pane.scrollTop+pane.clientHeight>=pane.scrollHeight-2,'bottom follow')
+ $('[data-lumi-pin]').click();check(pin.item==='msg_1'&&!pin.label,'bookmark address')
+ const range=document.createRange();range.selectNodeContents($('#first'))
+ const sel=getSelection();sel.removeAllRanges();sel.addRange(range);await next()
+ const y=pane.scrollTop
+ for(let i=0;i<5;i++){
+   more();pane.scrollTop=pane.scrollHeight;await next()
+   check(Math.abs(pane.scrollTop-y)<2&&!sel.isCollapsed,'selection moved')
+ }
+ check(news,'no update notice')
+ observer.bottom();more();await next()
+ check(!news&&pane.scrollTop+pane.clientHeight>=pane.scrollHeight-2,'explicit resume')
+ sel.removeAllRanges();await next()
+ pane.dispatchEvent(new WheelEvent('wheel',{deltaY:-240,bubbles:true}))
+ pane.scrollTop-=240;await next()
+ const prev=pane.scrollTop
+ more();await next();check(pane.scrollTop===prev&&news,'wheel pause')
+ observer.jump(pin);check($('article').hasAttribute('data-lumi-jumped'),'bookmark jump')
+ const paste=()=>{
+    const data=new DataTransfer()
+    data.items.add(new File(['fixture'],'example.png',{type:'image/png'}))
+    return edit.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+ }
+ check(paste()&&paste(),'native paste was interrupted')
+ await next();check(notice.includes('0 / 2'),'paste counter')
+ for(let i=0;i<2;i++){
+   const a=document.createElement('div'),img=document.createElement('img')
+   a.className='composer-attachment-surface';a.setAttribute('role','button')
+   img.src='../skin/panel.jpg';a.append(img);$('#pictures').append(a)
+   await img.decode();await next()
+   check(notice.includes(i===0?'1 / 2':'已显示 2 张'),'thumbnail acknowledgment')
+ }
+ observer.destroy();await next()
+ check(!document.querySelector('[data-lumi-pin],[data-lumi-jumped],[data-lumi-away]'),'teardown')
+ $('#status').textContent='通过 · 选择、阅读、回到底部、书签定位、连续粘贴和清理'
+ $('#status').dataset.pass='true'
+}
+test().catch(e=>{$('#status').textContent=e.message;$('#status').dataset.pass='false';console.error(e)})
+</script>
+</body>
+</html>
